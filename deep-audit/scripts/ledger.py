@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Registre d'audit : matrice capacités x lentilles, constats, vérifications, porte de complétude.
+"""Audit registry: capability x lens matrix, findings, verifications, completeness gate.
 
-Stdlib seule. Voir SKILL.md (section « Registre »). Sous-commandes :
+Stdlib only. See SKILL.md ("Registry" section). Subcommands:
   init, merge, set-cell, add-cap, verify, resolve, status, check, report
 """
 import argparse
@@ -10,16 +10,16 @@ import sys
 from pathlib import Path
 
 DEFAULT_LENSES = {
-    "L01": "Atteignabilité", "L02": "Routage/sélection", "L03": "Contrats/schémas",
-    "L04": "Plafonds/troncatures", "L05": "Temps/timeouts", "L06": "Concurrence/ressources",
-    "L07": "État/contexte", "L08": "Garde-fous/permissions", "L09": "Dépendances",
-    "L10": "Erreurs/faux succès", "L11": "Présentation", "L12": "Données/persistance",
-    "L13": "Config/environnements", "L14": "Observabilité", "L15": "Portes de qualité",
-    "L16": "Coût/échelle", "L17": "Flux humain",
+    "L01": "Reachability", "L02": "Routing/selection", "L03": "Contracts/schemas",
+    "L04": "Caps/truncations", "L05": "Time/timeouts", "L06": "Concurrency/resources",
+    "L07": "State/context", "L08": "Guardrails/permissions", "L09": "Dependencies",
+    "L10": "Errors/false successes", "L11": "Presentation", "L12": "Data/persistence",
+    "L13": "Config/environments", "L14": "Observability", "L15": "Quality gates",
+    "L16": "Cost/scale", "L17": "Human flow",
 }
-CELL_STATUS = ["finding", "ok", "na", "not-checked", "unchecked"]  # ordre de précédence à la fusion
+CELL_STATUS = ["finding", "ok", "na", "not-checked", "unchecked"]  # precedence order at merge
 SEVERITIES = ["P0", "P1", "P2", "P3"]
-MODES = ["Bloque", "Étrangle", "Dévie", "Falsifie", "Ralentit", "Fragilise", "Aveugle"]
+MODES = ["Blocks", "Throttles", "Diverts", "Falsifies", "Slows", "Fragilizes", "Blinds"]
 VERDICTS = ["CONFIRMED", "PLAUSIBLE", "REFUTED", "UNVERIFIED"]
 EVIDENCE = ["E1", "E2", "E3", "E4"]
 EFFORTS = ["S", "M", "L"]
@@ -30,7 +30,7 @@ MIN_NOTE = 12
 def load(path):
     p = Path(path)
     if not p.exists():
-        sys.exit(f"ledger introuvable: {path}")
+        sys.exit(f"ledger not found: {path}")
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -61,7 +61,7 @@ def next_cap_id(d):
 
 
 def combine_cell(old, new_status, note, finding_ids):
-    """Fusionne une observation dans une cellule selon la précédence des statuts."""
+    """Merge an observation into a cell according to status precedence."""
     cell = dict(old) if old else {"status": "unchecked", "note": "", "findings": []}
     notes = [n for n in [cell.get("note", ""), note] if n]
     cell["note"] = " | ".join(dict.fromkeys(notes))
@@ -81,13 +81,13 @@ def cmd_init(a):
         for raw in a.caps.split(","):
             parts = [x.strip() for x in raw.split(":", 2)]
             if len(parts) < 2 or not parts[0]:
-                sys.exit(f"capacité mal formée: {raw!r} (attendu id:nom[:famille])")
+                sys.exit(f"malformed capability: {raw!r} (expected id:name[:family])")
             caps.append({"id": parts[0], "name": parts[1], "family": parts[2] if len(parts) > 2 else ""})
     if not caps:
-        sys.exit("aucune capacité: utiliser --caps ou --caps-file")
+        sys.exit("no capability: use --caps or --caps-file")
     ids = [c["id"] for c in caps]
     if len(set(ids)) != len(ids):
-        sys.exit("identifiants de capacité dupliqués")
+        sys.exit("duplicate capability identifiers")
 
     if a.lenses in (None, "default"):
         lenses = [{"id": k, "name": v} for k, v in DEFAULT_LENSES.items()]
@@ -96,12 +96,12 @@ def cmd_init(a):
         for lid in a.lenses.split(","):
             lid = lid.strip()
             if lid not in DEFAULT_LENSES:
-                sys.exit(f"lentille inconnue: {lid}")
+                sys.exit(f"unknown lens: {lid}")
             lenses.append({"id": lid, "name": DEFAULT_LENSES[lid]})
     for raw in a.extra_lens or []:
         lid, _, name = raw.partition(":")
         if not lid or not name:
-            sys.exit(f"--extra-lens attend id:nom, reçu {raw!r}")
+            sys.exit(f"--extra-lens expects id:name, got {raw!r}")
         lenses.append({"id": lid.strip(), "name": name.strip()})
 
     d = {"contract": a.contract or "", "capabilities": caps, "lenses": lenses,
@@ -110,7 +110,7 @@ def cmd_init(a):
         for l in lenses:
             d["cells"][key(c["id"], l["id"])] = {"status": "unchecked", "note": "", "findings": []}
     save(a.ledger, d)
-    print(f"ledger créé: {len(caps)} capacités x {len(lenses)} lentilles = {len(d['cells'])} cellules")
+    print(f"ledger created: {len(caps)} capabilities x {len(lenses)} lenses = {len(d['cells'])} cells")
 
 
 # --------------------------------------------------------------------------- merge
@@ -136,7 +136,7 @@ def cmd_merge(a):
             d["capabilities"].append({"id": cid, "name": name, "family": fam, "discovered_by": who})
             for l in d["lenses"]:
                 d["cells"][key(cid, l["id"])] = {"status": "unchecked", "note": "", "findings": []}
-            print(f"[{who}] nouvelle capacité {cid}: {name}  (à couvrir)")
+            print(f"[{who}] new capability {cid}: {name}  (to cover)")
 
         for f in agent.get("findings", []):
             fid = next_finding_id(d)
@@ -154,30 +154,30 @@ def cmd_merge(a):
             }
             d["findings"].append(rec)
 
-        for rec in d["findings"]:  # réécrit les dépendances locales vers des IDs globaux
+        for rec in d["findings"]:  # rewrite local dependencies to global IDs
             if rec["found_by"] == who:
                 rec["depends_on"] = [ref_map.get(x, x) for x in rec["depends_on"]]
 
         for c in agent.get("cells", []):
             status = c.get("status", "")
             if status not in CELL_STATUS or status == "unchecked":
-                print(f"[{who}] statut de cellule invalide ignoré: {c}", file=sys.stderr)
+                print(f"[{who}] invalid cell status ignored: {c}", file=sys.stderr)
                 continue
             note = (c.get("note") or "").strip()
             wildcard = c["cap"] == "*" or c["lens"] == "*"
             if wildcard and len(note) < 20:
-                print(f"[{who}] cellule joker sans note explicite (≥20 car.), ignorée: {c['cap']}|{c['lens']}", file=sys.stderr)
+                print(f"[{who}] wildcard cell without explicit note (≥20 chars), ignored: {c['cap']}|{c['lens']}", file=sys.stderr)
                 continue
             fref = c.get("finding")
             fids = [ref_map.get(fref, fref)] if fref else []
             for cap, lens in expand_cells(d, c):
                 k = key(cap, lens)
                 if k not in d["cells"]:
-                    print(f"[{who}] cellule hors matrice ignorée: {k}", file=sys.stderr)
+                    print(f"[{who}] out-of-matrix cell ignored: {k}", file=sys.stderr)
                     continue
                 d["cells"][k] = combine_cell(d["cells"][k], status, f"[{who}] {note}" if note else "", fids)
 
-        # un constat rattache ses cellules automatiquement
+        # a finding automatically attaches its cells
         for rec in d["findings"]:
             if rec["found_by"] != who:
                 continue
@@ -189,7 +189,7 @@ def cmd_merge(a):
 
         for nc in agent.get("not_checked", []):
             d["not_checked"].append({"agent": who, "what": nc.get("what", ""), "why": nc.get("why", "")})
-        print(f"fusionné: {path} ({len(agent.get('findings', []))} constats, {len(agent.get('cells', []))} cellules)")
+        print(f"merged: {path} ({len(agent.get('findings', []))} findings, {len(agent.get('cells', []))} cells)")
     save(a.ledger, d)
 
 
@@ -198,9 +198,9 @@ def cmd_set_cell(a):
     d = load(a.ledger)
     k = key(a.cap, a.lens)
     if k not in d["cells"]:
-        sys.exit(f"cellule inconnue: {k}")
+        sys.exit(f"unknown cell: {k}")
     if a.status in ("na", "not-checked") and len((a.note or "").strip()) < MIN_NOTE:
-        sys.exit("une cellule na/not-checked exige une raison écrite (--note)")
+        sys.exit("a na/not-checked cell requires a written reason (--note)")
     cell = d["cells"][k]
     cell["status"] = a.status
     cell["note"] = a.note or cell["note"]
@@ -214,28 +214,28 @@ def cmd_add_cap(a):
     d = load(a.ledger)
     cid = a.id or next_cap_id(d)
     if cid in cap_ids(d):
-        sys.exit(f"capacité déjà présente: {cid}")
+        sys.exit(f"capability already present: {cid}")
     d["capabilities"].append({"id": cid, "name": a.name, "family": a.family or ""})
     for l in d["lenses"]:
         d["cells"][key(cid, l["id"])] = {"status": "unchecked", "note": "", "findings": []}
     save(a.ledger, d)
-    print(f"ajoutée: {cid}")
+    print(f"added: {cid}")
 
 
 def find(d, fid):
     for f in d["findings"]:
         if f["id"] == fid:
             return f
-    sys.exit(f"constat inconnu: {fid}")
+    sys.exit(f"unknown finding: {fid}")
 
 
 def cmd_verify(a):
     d = load(a.ledger)
     f = find(d, a.finding)
     if a.verdict not in VERDICTS:
-        sys.exit(f"verdict invalide: {a.verdict}")
+        sys.exit(f"invalid verdict: {a.verdict}")
     if a.by and a.by == f["found_by"]:
-        sys.exit("le vérificateur doit être différent de l'auteur du constat")
+        sys.exit("the verifier must differ from the finding's author")
     f["verdict"], f["verified_by"], f["verify_note"] = a.verdict, a.by or "", a.note or ""
     if a.evidence_level:
         f["evidence_level"] = a.evidence_level
@@ -247,10 +247,10 @@ def cmd_resolve(a):
     d = load(a.ledger)
     f = find(d, a.finding)
     if len((a.note or "").strip()) < MIN_NOTE:
-        sys.exit("--note doit donner la preuve que le critère de validation est satisfait")
+        sys.exit("--note must give the proof that the validation criterion is met")
     f["resolved"], f["resolution_note"] = True, a.note
     save(a.ledger, d)
-    print(f"{a.finding} résolu")
+    print(f"{a.finding} resolved")
 
 
 # --------------------------------------------------------------------------- check / status
@@ -262,67 +262,67 @@ def problems(d, strict=False):
     for k, c in d["cells"].items():
         st = c["status"]
         if st == "unchecked":
-            errs.append(f"cellule non couverte: {k}")
+            errs.append(f"uncovered cell: {k}")
         elif st in ("na", "not-checked") and len((c.get("note") or "").strip()) < MIN_NOTE:
-            errs.append(f"cellule {k} ({st}) sans raison écrite")
+            errs.append(f"cell {k} ({st}) without written reason")
         elif st == "not-checked":
-            (errs if strict else warns).append(f"cellule {k} déclarée non vérifiée: {c['note'][:90]}")
+            (errs if strict else warns).append(f"cell {k} declared not verified: {c['note'][:90]}")
         elif st == "finding":
             if not c["findings"]:
-                errs.append(f"cellule {k} en 'finding' sans constat rattaché")
+                errs.append(f"cell {k} in 'finding' with no attached finding")
             for fid in c["findings"]:
                 if fid not in fids:
-                    errs.append(f"cellule {k} renvoie à un constat inexistant: {fid}")
+                    errs.append(f"cell {k} references a nonexistent finding: {fid}")
         elif st == "ok" and len((c.get("note") or "").strip()) < 1:
-            warns.append(f"cellule {k} 'ok' sans note de preuve (préférer citer ce qui a été regardé)")
+            warns.append(f"cell {k} 'ok' with no proof note (prefer citing what was looked at)")
 
     for f in d["findings"]:
         fid = f["id"]
         if f["verdict"] == "REFUTED":
             if len((f.get("verify_note") or "").strip()) < MIN_NOTE:
-                errs.append(f"{fid} réfuté sans explication")
+                errs.append(f"{fid} refuted without explanation")
             continue
         for field in ("title", "root_cause", "fix", "validation"):
             if not (f.get(field) or "").strip():
-                errs.append(f"{fid} sans {field}")
+                errs.append(f"{fid} missing {field}")
         if not f.get("evidence"):
-            errs.append(f"{fid} sans preuve (evidence)")
+            errs.append(f"{fid} without proof (evidence)")
         if f["severity"] not in SEVERITIES:
-            errs.append(f"{fid} gravité invalide: {f['severity']!r}")
+            errs.append(f"{fid} invalid severity: {f['severity']!r}")
         if f["mode"] not in MODES:
-            errs.append(f"{fid} mode invalide: {f['mode']!r}")
+            errs.append(f"{fid} invalid mode: {f['mode']!r}")
         if f["evidence_level"] not in EVIDENCE:
-            errs.append(f"{fid} niveau de preuve invalide: {f['evidence_level']!r}")
+            errs.append(f"{fid} invalid proof level: {f['evidence_level']!r}")
         if f["effort"] not in EFFORTS:
-            errs.append(f"{fid} effort invalide: {f['effort']!r}")
+            errs.append(f"{fid} invalid effort: {f['effort']!r}")
         if not f["caps"]:
-            errs.append(f"{fid} sans capacité rattachée")
+            errs.append(f"{fid} with no attached capability")
         for cap in f["caps"]:
             if cap not in caps:
-                errs.append(f"{fid} renvoie à une capacité inconnue: {cap}")
+                errs.append(f"{fid} references an unknown capability: {cap}")
         for lens in f["lenses"]:
             if lens not in lenses:
-                errs.append(f"{fid} renvoie à une lentille inconnue: {lens}")
+                errs.append(f"{fid} references an unknown lens: {lens}")
         for dep in f.get("depends_on", []):
             if dep not in fids:
-                errs.append(f"{fid} dépend d'un constat inexistant: {dep}")
+                errs.append(f"{fid} depends on a nonexistent finding: {dep}")
         if f["severity"] in ("P0", "P1"):
             if f["verdict"] == "UNVERIFIED":
-                errs.append(f"{fid} ({f['severity']}) non vérifié par un agent distinct")
+                errs.append(f"{fid} ({f['severity']}) not verified by a distinct agent")
             elif not f["verified_by"]:
-                errs.append(f"{fid} ({f['severity']}) sans vérificateur nommé")
+                errs.append(f"{fid} ({f['severity']}) with no named verifier")
         if f["severity"] == "P0" and (f["evidence_level"] not in ("E3", "E4") or f["verdict"] != "CONFIRMED"):
-            errs.append(f"{fid} (P0) exige preuve E3/E4 et verdict CONFIRMED")
+            errs.append(f"{fid} (P0) requires E3/E4 proof and CONFIRMED verdict")
         if f["evidence_level"] in ("E1", "E2") and f["verdict"] == "UNVERIFIED":
-            errs.append(f"{fid} preuve faible ({f['evidence_level']}) jamais vérifiée")
-        if f["mode"] in ("Falsifie", "Aveugle") and f["severity"] == "P3":
-            warns.append(f"{fid}: défaut silencieux classé P3 (règle: remonter d'un niveau)")
+            errs.append(f"{fid} weak proof ({f['evidence_level']}) never verified")
+        if f["mode"] in ("Falsifies", "Blinds") and f["severity"] == "P3":
+            warns.append(f"{fid}: silent defect classed P3 (rule: raise by one level)")
 
-    # chaque capacité doit apparaître dans au moins une cellule 'ok' ou 'finding'
+    # every capability must appear in at least one 'ok' or 'finding' cell
     for cid in caps:
         sts = {d["cells"][key(cid, l)]["status"] for l in lenses if key(cid, l) in d["cells"]}
         if sts and sts <= {"na", "unchecked", "not-checked"}:
-            warns.append(f"capacité {cid}: aucune cellule 'ok' ou 'finding', couverture à revoir")
+            warns.append(f"capability {cid}: no 'ok' or 'finding' cell, coverage to review")
     return errs, warns
 
 
@@ -330,13 +330,13 @@ def cmd_check(a):
     d = load(a.ledger)
     errs, warns = problems(d, a.strict)
     for w in warns:
-        print("avertissement:", w)
+        print("warning:", w)
     for e in errs:
-        print("ERREUR:", e)
+        print("ERROR:", e)
     if errs:
-        print(f"\n{len(errs)} erreur(s): audit NON clos")
+        print(f"\n{len(errs)} error(s): audit NOT closed")
         sys.exit(1)
-    print("porte de complétude: OK" + (f" ({len(warns)} avertissement(s))" if warns else ""))
+    print("completeness gate: OK" + (f" ({len(warns)} warning(s))" if warns else ""))
 
 
 def stats(d):
@@ -351,8 +351,8 @@ def stats(d):
 def cmd_status(a):
     d = load(a.ledger)
     total, cnt, covered = stats(d)
-    print(f"capacités: {len(d['capabilities'])}  lentilles: {len(d['lenses'])}  cellules: {total}")
-    print(f"couverture: {covered}/{total} ({100 * covered // max(total, 1)} %)  " +
+    print(f"capabilities: {len(d['capabilities'])}  lenses: {len(d['lenses'])}  cells: {total}")
+    print(f"coverage: {covered}/{total} ({100 * covered // max(total, 1)} %)  " +
           "  ".join(f"{k}={v}" for k, v in cnt.items()))
     by_sev = {s: 0 for s in SEVERITIES}
     by_verdict = {v: 0 for v in VERDICTS}
@@ -360,16 +360,16 @@ def cmd_status(a):
         if f["verdict"] != "REFUTED":
             by_sev[f["severity"]] = by_sev.get(f["severity"], 0) + 1
         by_verdict[f["verdict"]] += 1
-    print("constats actifs:", "  ".join(f"{k}={v}" for k, v in by_sev.items()))
+    print("active findings:", "  ".join(f"{k}={v}" for k, v in by_sev.items()))
     print("verdicts:", "  ".join(f"{k}={v}" for k, v in by_verdict.items()))
     empty = [c for c in cap_ids(d) if all(d["cells"][key(c, l)]["status"] == "unchecked" for l in lens_ids(d))]
     if empty:
-        print("capacités jamais touchées:", ", ".join(empty))
+        print("never-touched capabilities:", ", ".join(empty))
 
 
 # --------------------------------------------------------------------------- report
 def lots(d):
-    """Ordonne les constats actifs en lots selon depends_on (niveau = plus longue chaîne)."""
+    """Order active findings into batches by depends_on (level = longest chain)."""
     active = {f["id"]: f for f in d["findings"] if f["verdict"] != "REFUTED"}
     memo = {}
 
@@ -394,12 +394,12 @@ def cmd_report(a):
     d = load(a.ledger)
     total, cnt, covered = stats(d)
     L = []
-    L.append("## Annexe A : couverture\n")
-    L.append(f"{len(d['capabilities'])} capacités × {len(d['lenses'])} lentilles = {total} cellules ; "
-             f"couvertes {covered}/{total} (ok {cnt['ok']}, constat {cnt['finding']}, n/a {cnt['na']}, "
-             f"non vérifié {cnt['not-checked']}, vide {cnt['unchecked']}).\n")
-    L.append("Légende : ✔ ok · Fnnn constat · – n/a · ? non vérifié · · vide\n")
-    head = "| Capacité | " + " | ".join(l["id"] for l in d["lenses"]) + " |"
+    L.append("## Appendix A: coverage\n")
+    L.append(f"{len(d['capabilities'])} capabilities × {len(d['lenses'])} lenses = {total} cells; "
+             f"covered {covered}/{total} (ok {cnt['ok']}, finding {cnt['finding']}, n/a {cnt['na']}, "
+             f"not checked {cnt['not-checked']}, empty {cnt['unchecked']}).\n")
+    L.append("Legend: ✔ ok · Fnnn finding · – n/a · ? not checked · · empty\n")
+    head = "| Capability | " + " | ".join(l["id"] for l in d["lenses"]) + " |"
     L.append(head)
     L.append("|" + "---|" * (len(d["lenses"]) + 1))
     for c in d["capabilities"]:
@@ -412,60 +412,60 @@ def cmd_report(a):
                 row.append(SYMBOL[cell["status"]])
         L.append(f"| {c['id']} {c['name']} | " + " | ".join(row) + " |")
     L.append("")
-    L.append("Lentilles : " + " · ".join(f"{l['id']} {l['name']}" for l in d["lenses"]) + "\n")
+    L.append("Lenses: " + " · ".join(f"{l['id']} {l['name']}" for l in d["lenses"]) + "\n")
 
     active = [f for f in d["findings"] if f["verdict"] != "REFUTED"]
     active.sort(key=lambda f: (SEVERITIES.index(f["severity"]) if f["severity"] in SEVERITIES else 9,
                                EVIDENCE.index(f["evidence_level"]) * -1 if f["evidence_level"] in EVIDENCE else 0, f["id"]))
-    L.append("## Annexe B : constats (triés par gravité)\n")
+    L.append("## Appendix B: findings (sorted by severity)\n")
     for f in active:
-        mark = " ~~résolu~~" if f["resolved"] else ""
+        mark = " ~~resolved~~" if f["resolved"] else ""
         L.append(f"### {f['id']} [{f['severity']}] {f['title']}{mark}")
-        L.append(f"- Mode : {f['mode']} · Preuve : {f['evidence_level']} · Verdict : {f['verdict']}"
-                 f"{' (par ' + f['verified_by'] + ')' if f['verified_by'] else ''} · Effort : {f['effort']}")
-        L.append(f"- Capacités : {', '.join(f['caps'])} · Lentilles : {', '.join(f['lenses'])}")
-        L.append("- Preuves :")
+        L.append(f"- Mode: {f['mode']} · Proof: {f['evidence_level']} · Verdict: {f['verdict']}"
+                 f"{' (by ' + f['verified_by'] + ')' if f['verified_by'] else ''} · Effort: {f['effort']}")
+        L.append(f"- Capabilities: {', '.join(f['caps'])} · Lenses: {', '.join(f['lenses'])}")
+        L.append("- Evidence:")
         for e in f["evidence"]:
             L.append(f"  - {e}")
-        L.append(f"- Cause racine : {f['root_cause']}")
+        L.append(f"- Root cause: {f['root_cause']}")
         if f.get("impact"):
-            L.append(f"- Impact : {f['impact']}")
-        L.append(f"- Correctif : {f['fix']}")
-        L.append(f"- Validation : {f['validation']}")
+            L.append(f"- Impact: {f['impact']}")
+        L.append(f"- Fix: {f['fix']}")
+        L.append(f"- Validation: {f['validation']}")
         if f.get("depends_on"):
-            L.append(f"- Dépend de : {', '.join(f['depends_on'])}")
+            L.append(f"- Depends on: {', '.join(f['depends_on'])}")
         if f["verify_note"]:
-            L.append(f"- Note de vérification : {f['verify_note']}")
+            L.append(f"- Verification note: {f['verify_note']}")
         if f["resolved"]:
-            L.append(f"- Résolution : {f['resolution_note']}")
+            L.append(f"- Resolution: {f['resolution_note']}")
         L.append("")
 
     refuted = [f for f in d["findings"] if f["verdict"] == "REFUTED"]
     if refuted:
-        L.append("## Annexe C : constats réfutés\n")
+        L.append("## Appendix C: refuted findings\n")
         for f in refuted:
-            L.append(f"- {f['id']} {f['title']} : {f['verify_note']}")
+            L.append(f"- {f['id']} {f['title']}: {f['verify_note']}")
         L.append("")
 
-    L.append("## Annexe D : plan en lots (ordre de dépendance)\n")
+    L.append("## Appendix D: plan in batches (dependency order)\n")
     for i, group in enumerate(lots(d), 1):
-        L.append(f"**Lot {i}**")
+        L.append(f"**Batch {i}**")
         for f in group:
             L.append(f"- {f['id']} [{f['severity']}, effort {f['effort']}] {f['title']}")
         L.append("")
 
     gaps = [(k, c) for k, c in d["cells"].items() if c["status"] == "not-checked"]
     if gaps or d["not_checked"]:
-        L.append("## Annexe E : non vérifié\n")
+        L.append("## Appendix E: not verified\n")
         for k, c in gaps:
-            L.append(f"- {k} : {c['note']}")
+            L.append(f"- {k}: {c['note']}")
         for n in d["not_checked"]:
-            L.append(f"- ({n['agent']}) {n['what']} : {n['why']}")
+            L.append(f"- ({n['agent']}) {n['what']}: {n['why']}")
         L.append("")
     out = "\n".join(L)
     if a.out:
         Path(a.out).write_text(out, encoding="utf-8")
-        print(f"rapport écrit: {a.out}")
+        print(f"report written: {a.out}")
     else:
         print(out)
 
@@ -478,10 +478,10 @@ def main():
     s = sub.add_parser("init")
     s.add_argument("ledger")
     s.add_argument("--contract")
-    s.add_argument("--caps", help="id:nom[:famille],…")
+    s.add_argument("--caps", help="id:name[:family],…")
     s.add_argument("--caps-file", help="JSON: [{id,name,family}]")
-    s.add_argument("--lenses", default="default", help="default ou L01,L04,…")
-    s.add_argument("--extra-lens", action="append", help="id:nom (répétable)")
+    s.add_argument("--lenses", default="default", help="default or L01,L04,…")
+    s.add_argument("--extra-lens", action="append", help="id:name (repeatable)")
     s.set_defaults(fn=cmd_init)
 
     s = sub.add_parser("merge")
@@ -526,7 +526,7 @@ def main():
 
     s = sub.add_parser("check")
     s.add_argument("ledger")
-    s.add_argument("--strict", action="store_true", help="refuser aussi les cellules 'not-checked'")
+    s.add_argument("--strict", action="store_true", help="also fail on 'not-checked' cells")
     s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("report")

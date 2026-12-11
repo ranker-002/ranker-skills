@@ -1,147 +1,147 @@
-# Taxonomie des bottlenecks : 17 lentilles
+# Bottleneck taxonomy: 17 lenses
 
-Chaque lentille est une question posée **à chaque capacité et à chaque maillon de la chaîne**. Pour chacune : la question, ce qu'on cherche, les sondes (motifs à chercher quel que soit le langage, à adapter à la syntaxe), et les symptômes qu'un utilisateur ou un journal montre.
+Each lens is a question asked **of every capability and every link of the chain**. For each: the question, what to look for, the probes (patterns to search regardless of language, to adapt to syntax), and the symptoms a user or a log shows.
 
-Sommaire : L01 Atteignabilité · L02 Routage · L03 Contrats · L04 Plafonds & troncatures · L05 Temps · L06 Concurrence & ressources · L07 État & contexte · L08 Garde-fous & permissions · L09 Dépendances · L10 Erreurs & faux succès · L11 Présentation · L12 Données · L13 Config & environnements · L14 Observabilité · L15 Portes de qualité · L16 Coût & échelle · L17 Flux humain
+Contents: L01 Reachability · L02 Routing · L03 Contracts · L04 Caps & truncations · L05 Time · L06 Concurrency & resources · L07 State & context · L08 Guardrails & permissions · L09 Dependencies · L10 Errors & false successes · L11 Presentation · L12 Data · L13 Config & environments · L14 Observability · L15 Quality gates · L16 Cost & scale · L17 Human flow
 
-Familles de défauts les plus récurrentes dans les audits réels, à chercher en priorité : faux succès (no-op), capacité déclarée mais inatteignable, plafond qui ne plafonne rien ou, à l'inverse, qui coupe en silence, plusieurs délais superposés dont un seul a été relevé, même champ nommé de deux façons, tests/portes qui ne tournent pas ou sont rouges depuis longtemps, « marche en dev, pas en prod », métrique qui mesure autre chose que ce qu'on croit.
-
----
-
-## L01 Atteignabilité : déclaré ≠ exposé
-
-**Question** : pour chaque capacité, existe-t-il un chemin réel et complet de l'utilisateur jusqu'à l'exécution ?
-**Cherche** : capacité implémentée mais jamais enregistrée ; enregistrée mais filtrée (liste blanche, catégorie, rôle, plateforme, flag) ; exposée mais jamais proposée par le routeur/UI ; documentée mais supprimée ; code mort ; deux registres qui divergent ; chargement paresseux qui ne se déclenche jamais ; chaîne planificateur → catégorie → catalogue coupée à un maillon.
-**Sondes** : liste des identifiants dans le registre vs dans la doc vs dans l'UI (diff d'ensembles) ; recherche des appelants de chaque handler (zéro appelant = mort) ; `enabled|disabled|flag|feature|beta|allowlist|whitelist|hidden|deprecated` ; points d'entrée multiples (HTTP, CLI, MCP, queue, cron) qui n'appliquent pas tous les mêmes alias/gardes.
-**Symptômes** : « il sait faire X dans la doc mais ne le fait jamais », capacité à 0 invocation en production.
-
-## L02 Routage et sélection
-
-**Question** : une demande réelle aboutit-elle à la bonne capacité, de façon stable ?
-**Cherche** : ambiguïté entre capacités voisines ; noms ou descriptions trop proches ; classificateur d'intention aux catégories incomplètes ; langue non couverte ; capacité hors catégorie jamais chargée ; limite du nombre de candidats présentés au modèle/routeur ; alias définis en deux endroits qui divergent ; routeur déterministe masquant le LLM (ou l'inverse) ; mauvais repli par défaut.
-**Sondes** : tables d'alias/synonymes/regex ; `fallback|default|else|catch-all` dans le routeur ; nombre de capacités présentées vs nombre disponibles ; jeu de requêtes d'essai × capacité attendue (matrice de confusion si exécutable) ; prompts/instructions qui nomment des capacités inexistantes.
-**Symptômes** : mauvaise action pour une demande claire ; « supprimer » qui liste ; résultats différents selon la formulation.
-
-## L03 Contrats et schémas
-
-**Question** : producteur et consommateur parlent-ils exactement la même forme ?
-**Cherche** : champ nommé différemment selon le domaine (`id` / `taskId`) ; types qui ne coïncident pas (nombre vs chaîne, date) ; paramètres requis non déclarés ; validation trop stricte (rejette l'entrée légitime) ou trop lâche (laisse passer, échoue plus loin) ; coercition silencieuse ; version de schéma en dérive entre client, serveur, base, doc ; définitions dupliquées ; remplacements globaux de masse qui ont cassé des schémas ; enveloppes de réponse que le client ne déballe pas.
-**Sondes** : toutes les définitions d'un même concept (grep du nom) ; schéma de validation vs type TypeScript/Python vs table ; `as any|cast|unwrap|!|unsafe|ignore|passthrough|additionalProperties|optional`; contrat des erreurs.
-**Symptômes** : 400/422 sur des appels « corrects », écran blanc sur enveloppe inattendue, ID valide donné sous la mauvaise clé.
-
-## L04 Plafonds, limites et troncatures
-
-**Question** : quelles quantités sont bornées, par qui, et que se passe-t-il au bord ?
-**Cherche** : max jetons/caractères/éléments/pages/étapes/tours/profondeur/taille de fichier/lignes ; plafond qui ne retient rien (compté mais jamais appliqué) ; plafond appliqué sans signal (troncature silencieuse, « 2 000 car. sans poignée pour récupérer la suite ») ; plafonds incompatibles entre couches (UI 50, API 20, base 100) ; limite d'outils exposés inférieure à l'ensemble utile ; boucle arrêtée au plafond mais notée « terminée ».
-**Sondes** : `max|limit|cap|top_k|take|slice|head|truncate|ellipsis|\.\.\.|page_size|batch|chunk|MAX_|_LIMIT|budget|quota|depth|steps|turns|iterations` ; comparer chaque valeur à la taille réelle des données et à la valeur de la couche voisine ; vérifier où chaque valeur est **lue** (une constante jamais lue ne plafonne rien).
-**Symptômes** : résultats incomplets sans avertissement, « terminé » alors que seule une partie a été traitée, tâche longue coupée au même point.
-
-## L05 Temps : latence, timeouts, retries
-
-**Question** : le temps total tient-il dans chaque budget, et les délais sont-ils ordonnés ?
-**Cherche** : un flux a souvent **plusieurs** délais (établissement de connexion, inactivité entre morceaux, durée absolue) : n'en relever qu'un ne sert à rien ; durée maximale imposée par la plateforme d'hébergement vs durée réelle de l'opération ; délai amont plus court que l'aval (le client abandonne avant que le serveur finisse) ; démarrage à froid ; appels séquentiels qui pourraient être parallèles ; retries sans backoff/jitter qui amplifient la panne ; keepalive absent sur flux longs ; polling trop fréquent ou trop rare ; prompt énorme qui change de fournisseur ou casse le streaming ; temps mesuré hors du chemin réel.
-**Sondes** : `timeout|deadline|maxDuration|keepalive|heartbeat|retry|backoff|sleep|poll|interval|ttl|abort|signal|cold|warm`; établir un budget : somme des étapes en série vs plafond le plus bas de la chaîne ; traces/horodatages réels si accessibles (percentiles, pas moyennes).
-**Symptômes** : coupures intermittentes à durée constante, « ça marche en local », premier appel lent, la 2ᵉ requête réussit.
-
-## L06 Concurrence et ressources
-
-**Question** : que se passe-t-il quand plusieurs choses arrivent en même temps ou que les ressources sont rares ?
-**Cherche** : pool de connexions saturé (le message d'erreur accuse souvent la base alors que le pool local est plein) ; connexion à froid lente ; verrous, files, sémaphores sans limite ni délai ; boucle d'événements bloquée par du synchrone ; fuite de descripteurs/mémoire/processus ; course entre écritures ; pas de contre-pression (producteur plus rapide que consommateur) ; limites de taux des fournisseurs ; réentrance (même action lancée deux fois) ; double-clic/rafale ; tâches de fond sans propriétaire.
-**Sondes** : `pool|max_connections|semaphore|mutex|lock|queue|worker|thread|spawn|async|await|Promise.all|rate|throttle|debounce|singleton|global state|setInterval`; relation (retries × concurrence) vs taille de pool ; pas d'idempotence = doubles effets.
-**Symptômes** : erreurs de connexion sous charge, blocage total puis reprise, effets doublés, mémoire qui monte.
-
-## L07 État, contexte et mémoire
-
-**Question** : l'information nécessaire est-elle encore là, cohérente et dans le bon ordre quand on en a besoin ?
-**Cherche** : fenêtre de contexte qui grossit jusqu'à débordement ; compression/résumé qui casse l'appariement appel↔résultat d'outil ou perd l'objectif ; état en mémoire perdu au redémarrage/déploiement/instance serverless différente ; cache périmé ; état en retard sur l'UI (lecture d'un état obsolète dans une closure) ; reprise après coupure impossible ; session mélangée entre utilisateurs/projets ; mémoire écrite mais jamais relue (télémétrie déguisée en mémoire) ; plan écrasé par un rattrapage ; idempotence.
-**Sondes** : `cache|memo|session|store|state|ref|global|singleton|localStorage|redis|ttl|invalidate|compact|summarize|truncate history|resume|checkpoint`; pour chaque donnée « mémorisée » : qui l'écrit, qui la lit (zéro lecteur = décorative).
-**Symptômes** : l'assistant « oublie », ancien texte servi, comportement différent après un rafraîchissement/redéploiement.
-
-## L08 Garde-fous, permissions, autorisations
-
-**Question** : les gardes laissent-elles passer l'usage légitime et arrêtent-elles l'illégitime, et à quel prix pour l'utilisateur ?
-**Cherche** : permission/scope/capability manquante qui bloque en silence (très fréquent sur apps à capacités : desktop, mobile, extensions) ; refus par défaut sans message ; confirmations si fréquentes qu'elles sont acceptées à 99 % (fatigue d'approbation = garde vide) ; garde appliquée sur un point d'entrée mais pas sur un autre ; liste blanche trop étroite ; sandbox qui interdit le chemin nécessaire ; jetons expirés sans renouvellement ; différence de droits dev/prod ; contrôles d'accès absents (aussi un risque de sécurité : signale-le).
-**Sondes** : `permission|scope|capability|allow|deny|guard|policy|confirm|approve|sandbox|role|acl|csp|cors|origin|token|expires|refresh`; comparer l'ensemble des actions permises à l'ensemble nécessaire à chaque capacité ; taux de confirmations acceptées/refusées si journalisé.
-**Symptômes** : « rien ne se passe » au clic, refus muet, fenêtre ou ressource inaccessible seulement en build.
-
-## L09 Dépendances et intégrations
-
-**Question** : que se passe-t-il quand ce dont on dépend est lent, absent, changé ou refuse ?
-**Cherche** : fournisseur unique sans repli ; repli qui masque la panne ; version/modèle/API retirée ou changée ; quota/crédit épuisé ; clé manquante en prod ; réseau/proxy/pare-feu ; dépendance locale (binaire, service, driver, OS, Wayland vs X11, navigateur) absente chez l'utilisateur final ; transport qui ne marche qu'en local (adresse locale appelée depuis une fonction distante) ; fournisseurs « gratuits » qui ont disparu ; liste de modèles/fournisseurs périmée ; paquets non alignés (pairs non déclarées, versions du SDK désalignées).
-**Sondes** : toutes les URL/hôtes/endpoints en dur ; `localhost|127.0.0.1|0.0.0.0`; liste des dépendances externes et pour chacune : repli ? délai ? erreur remontée ? ; `package.json`/`pyproject`/`Cargo.toml` : pairs, versions flottantes, paquets dupliqués ; contrôle de santé.
-**Symptômes** : marche chez le développeur uniquement, panne soudaine sans changement de code, erreurs 401/403/429/5xx.
-
-## L10 Erreurs, reprise et faux succès
-
-**Question** : quand quelque chose échoue, le système le sait-il, le dit-il, et sait-il reprendre ?
-**Cherche** : **no-op silencieux** (la fonction renvoie un résultat plausible sans rien faire : valeur par défaut, liste vide, `ok: true` constant, chemin « non implémenté » qui retourne succès) ; exceptions avalées (`catch {}`, `except: pass`, `.catch(() => {})`) ; échec partiel noté succès ; statut « terminé » sur plafond atteint ; repli qui écrase la réponse du modèle/de l'étape précédente ; effets de bord faits à moitié sans annulation ; erreurs non typées (tout devient « erreur inconnue ») ; codes de sortie ignorés ; assertion d'effet absente (on ne vérifie pas que l'action a réellement eu lieu) ; boucles de retry sur erreurs non rattrapables, et à l'inverse la seule erreur rattrapable non rattrapée.
-**Sondes** : `catch|except|rescue|recover|unwrap_or|\|\| \[\]|\?\? \{\}|return true|ok: true|success: true|TODO|FIXME|not implemented|stub|noop|mock|fallback|ignore|swallow|exit code|\.status`; pour chaque fonction à effet de bord : où est la preuve que l'effet a eu lieu ? Test d'écriture : appeler avec une entrée invalide, regarder si l'échec est visible.
-**Symptômes** : l'assistant annonce avoir fait ce qui n'a pas été fait ; zéro erreur dans les logs alors que l'utilisateur voit l'échec.
-
-## L11 Sortie et présentation
-
-**Question** : le résultat obtenu arrive-t-il, lisible et fidèle, devant l'utilisateur ?
-**Cherche** : résultat produit mais non affiché (panneau caché, onglet, scroll) ; rendu dérivé du texte du modèle au lieu des données d'exécution ; troncature d'affichage sans moyen d'obtenir la suite ; formatage cassé (markdown, devises `$`, apostrophes, clôtures partagées avec le flux) ; langue de l'UI différente de la langue détectée ; indication de progression absente (« c'est lent » = « je ne vois rien ») ; liens/identifiants recopiés par le modèle au lieu d'être injectés ; composants qui s'effacent sur certaines routes ; thème (contraste, mode clair/sombre).
-**Sondes** : chemins de rendu pour chaque type de résultat ; composant par type de sortie : existe-t-il ? ; `dangerouslySetInnerHTML|innerHTML|overflow:hidden|display:none|hidden|truncate|line-clamp|ellipsis`.
-**Symptômes** : « ça a marché mais je n'ai rien vu », carte vide, texte coupé net.
-
-## L12 Données et persistance
-
-**Question** : ce qui est écrit est-il cohérent, durable, retrouvable ?
-**Cherche** : migrations non appliquées ou journal désynchronisé ; schéma du code ≠ schéma de la base ; transactions absentes là où il en faut (ou drivers qui n'en supportent pas) ; écritures non atomiques ; clés/unique manquants ; index absents (requête lente à l'échelle) ; données orphelines ; champs écrits jamais lus ; type de colonne inadapté (dimension d'embedding, texte vs vecteur) ; sauvegardes ; fuseaux/formats de dates ; suppression logique non filtrée.
-**Sondes** : migrations vs introspection du schéma réel ; `transaction|BEGIN|commit|rollback|unique|index|foreign key|cascade|deleted_at|default|NOT NULL`; compter les lignes réelles par table utilisée (une table à 0 ligne est une capacité jamais exercée).
-**Symptômes** : « table inexistante » en prod seulement, doublons, données disparues, requête qui rampe quand le volume monte.
-
-## L13 Configuration, environnements, déploiement
-
-**Question** : le système construit, déployé et lancé réellement se comporte-t-il comme celui testé ?
-**Cherche** : variable d'environnement manquante en prod (ou déclarée mais non lue) ; défaut différent selon l'environnement ; flag activé seulement en dev ; build qui retire du code ou des permissions (tree-shaking, capacités de fenêtres) ; client pointé vers un serveur de dev ; région du compute ≠ région de la base (latence) ; ressources statiques absentes du paquet ; CSP/CORS ; scheduler/cron hors-processus qui n'est jamais branché en prod ; artefact `dist/` périmé ; secrets en clair ; documentation du dépôt qui a dérivé de la réalité (commande de test qui ne démarre pas, scripts morts).
-**Sondes** : toutes les lectures d'env (`process.env|os.environ|env::var|getenv|import.meta.env`) vs ce qui est défini ; fichiers `.env.example`, config de déploiement, CI ; diff des comportements dev/prod ; lancer réellement la commande de build.
-**Symptômes** : « fonctionne seulement en dev », crons à 0 exécution, fonction qui existe localement et pas en prod.
-
-## L14 Observabilité et diagnosabilité
-
-**Question** : si ça échoue, le saura-t-on, et pourra-t-on trouver pourquoi vite ?
-**Cherche** : appel non tracé (un chemin entier absent des traces, ce qui rend la latence mesurée trompeuse) ; métrique qui ne mesure pas ce qu'elle prétend ; logs sans identifiant de corrélation ; flush absent sur plateforme éphémère (tout perdu en silence) ; niveau de log qui coupe l'info utile ; alertes absentes ; erreurs non catégorisées ; échecs affichés sans raison à l'utilisateur ; télémétrie qui n'alimente aucune décision.
-**Sondes** : `trace|span|metric|log|logger|sentry|otel|telemetry|flush|correlation|request_id`; liste des chemins critiques et pour chacun : trace ? métrique ? alerte ? ; comparer durée mesurée à durée perçue.
-**Symptômes** : « on ne sait pas pourquoi », pannes découvertes par les utilisateurs.
-
-## L15 Portes de qualité et tests
-
-**Question** : les tests et vérifications prouvent-ils réellement que ça marche ?
-**Cherche** : suite qui ne démarre pas (bonne commande ≠ celle documentée) ; tests exclus par configuration ou jamais exécutés en CI ; porte de CI rouge depuis longtemps (on apprend à l'ignorer) ; test qui dépend d'un LLM/réseau et flanche ; mocks qui remplacent le chemin réellement défaillant ; couverture lissée par les petits fichiers pendant que le cœur est à 0-10 % ; assertions triviales ; typecheck non bloquant ; absence de tests d'intégration sur les chemins critiques ; échec préexistant non documenté.
-**Sondes** : lancer la commande de test **documentée** et noter ce qui se passe ; liste des fichiers de test vs ce que la config inclut ; couverture par fichier (pas globale) ; `skip|todo|xit|ignore|only|@pytest.mark.skip|continue-on-error`.
-**Symptômes** : « c'est vert » mais la régression passe ; nombre de tests exécutés très inférieur au nombre existant.
-
-## L16 Coût et échelle
-
-**Question** : à 10× ou 100× la charge, les budgets (argent, jetons, calcul) tiennent-ils ?
-**Cherche** : appels LLM/API multipliés (nombre d'appels × taille de sortie = coût et latence) ; prompt géant reconstruit à chaque tour ; N+1 ; algorithmes quadratiques ; croissance non bornée (logs, historique, cache, files) ; absence de pagination ; absence de cache là où le résultat est stable ; pas de plafond de dépense ; tâches parallèles non coordonnées qui épuisent un quota ; reconstruction côté client de données volumineuses (catalogue dans le bundle).
-**Sondes** : boucles contenant des appels I/O ; taille des payloads ; `for ... await|map(async|SELECT in loop|.all()|findMany() sans limit`; tokens consommés par requête type (mesurés si télémétrie).
-**Symptômes** : facture/latence qui explose avec l'usage, mémoire ou base qui grossit sans fin.
-
-## L17 Flux humain et expérience
-
-**Question** : un utilisateur réel peut-il mener la demande à bout sans être bloqué par la conception ?
-**Cherche** : impasse (pas de prochaine étape, pas de retour arrière) ; trop de confirmations ou de choix ; vocabulaire interne exposé ; premier lancement/onboarding qui ne montre aucune étape ; permissions à accorder sans explication ; erreurs incompréhensibles ; raccourcis qui entrent en conflit entre eux (un raccourci global qui bloque un composeur flottant) ; accessibilité (clavier, lecteur d'écran, contrastes) ; mise en page cassée (mobile, petits écrans, fenêtres) ; états vides/chargement/erreur manquants ; capacité enfouie que personne ne trouve.
-**Sondes** : parcourir les scénarios de la phase 1 comme un utilisateur ; recenser états (vide/chargement/erreur/succès) par écran ; écouteurs d'événements globaux ; texte visible vs vocabulaire du public cible.
-**Symptômes** : « je ne savais pas que ça existait », abandon à une étape précise, support qui répète toujours la même explication.
+Most recurrent defect families in real audits, to look for first: false successes (no-op), declared but unreachable capability, cap that caps nothing or, conversely, that cuts silently, several stacked deadlines of which only one was noticed, same field named two ways, tests/gates that do not run or have been red for a long time, "works in dev, not in prod", metric measuring something other than what you think.
 
 ---
 
-## Lentilles sur mesure
+## L01 Reachability: declared ≠ exposed
 
-Quand la demande y invite (conformité, accessibilité, i18n, énergie, rétrocompatibilité, vie privée…), crée une lentille `X1…` : une question, ce qu'on cherche, des sondes, des symptômes, au même format. Déclare-la dans `ledger.py init --extra-lens`.
+**Question**: for each capability, does a real, complete path exist from the user to execution?
+**Look for**: capability implemented but never registered; registered but filtered (allowlist, category, role, platform, flag); exposed but never offered by the router/UI; documented but removed; dead code; two registries that diverge; lazy loading that never triggers; planner → category → catalog chain cut at one link.
+**Probes**: list of identifiers in the registry vs in the doc vs in the UI (set difference); callers of each handler (zero callers = dead); `enabled|disabled|flag|feature|beta|allowlist|whitelist|hidden|deprecated`; multiple entry points (HTTP, CLI, MCP, queue, cron) not all applying the same aliases/guards.
+**Symptoms**: "the doc says it can do X but it never does", capability at 0 invocations in production.
 
-## Interactions à chercher systématiquement
+## L02 Routing and selection
 
-1. Délai amont < délai aval (le client abandonne avant le serveur).
-2. Plafond (outils, éléments, jetons) < taille de l'ensemble qu'il doit traiter.
-3. Retries × concurrence > capacité du pool ou du quota.
-4. Compression de contexte × protocole appel/résultat d'outil.
-5. Garde appliquée sur une porte d'entrée, absente sur les autres.
-6. Repli de robustesse qui masque l'échec que la supervision devait voir.
-7. Dev ≠ prod : transport, adresse, flags, régions, permissions de build.
-8. Alias/tables de correspondance définis deux fois et qui divergent.
-9. Capacité complète mais derrière une catégorie/un planificateur qui ne la choisit jamais.
-10. Test vert qui remplace par un mock exactement le composant défaillant.
+**Question**: does a real request land on the right capability, stably?
+**Look for**: ambiguity between neighboring capabilities; names or descriptions too close; intent classifier with incomplete categories; uncovered language; out-of-category capability never loaded; limit on the number of candidates shown to the model/router; aliases defined in two places that diverge; deterministic router masking the LLM (or the inverse); wrong default fallback.
+**Probes**: alias/synonym/regex tables; `fallback|default|else|catch-all` in the router; number of capabilities shown vs available; test-request set × expected capability (confusion matrix if runnable); prompts/instructions naming nonexistent capabilities.
+**Symptoms**: wrong action for a clear request; "delete" that lists; different results depending on phrasing.
+
+## L03 Contracts and schemas
+
+**Question**: do producer and consumer speak exactly the same shape?
+**Look for**: field named differently per domain (`id` / `taskId`); mismatched types (number vs string, date); undeclared required parameters; validation too strict (rejects legitimate input) or too lax (lets through, fails later); silent coercion; schema version drifting between client, server, database, doc; duplicated definitions; mass global replacements that broke schemas; response envelopes the client never unwraps.
+**Probes**: all definitions of the same concept (grep the name); validation schema vs TypeScript/Python type vs table; `as any|cast|unwrap|!|unsafe|ignore|passthrough|additionalProperties|optional`; error contract.
+**Symptoms**: 400/422 on "correct" calls, blank screen on unexpected envelope, valid ID passed under the wrong key.
+
+## L04 Caps, limits and truncations
+
+**Question**: which quantities are bounded, by whom, and what happens at the edge?
+**Look for**: max tokens/characters/items/pages/steps/turns/depth/file size/lines; cap that retains nothing (counted but never enforced); cap enforced without signal (silent truncation, "2,000 chars with no handle to fetch the rest"); incompatible caps between layers (UI 50, API 20, DB 100); exposed-tool limit below the useful set; loop stopped at the cap but reported "done".
+**Probes**: `max|limit|cap|top_k|take|slice|head|truncate|ellipsis|\.\.\.|page_size|batch|chunk|MAX_|_LIMIT|budget|quota|depth|steps|turns|iterations`; compare each value to the real data size and to the neighboring layer's value; check where each value is **read** (a never-read constant caps nothing).
+**Symptoms**: incomplete results with no warning, "done" when only part was processed, long task cut at the same point.
+
+## L05 Time: latency, timeouts, retries
+
+**Question**: does total time fit every budget, and are deadlines ordered?
+**Look for**: a flow often has **several** deadlines (connection setup, inactivity between chunks, absolute duration): noticing only one is useless; maximum duration imposed by the hosting platform vs real operation duration; upstream deadline shorter than downstream (the client gives up before the server finishes); cold start; sequential calls that could be parallel; retries without backoff/jitter amplifying the outage; missing keepalive on long streams; polling too frequent or too rare; huge prompt that switches provider or breaks streaming; time measured off the real path.
+**Probes**: `timeout|deadline|maxDuration|keepalive|heartbeat|retry|backoff|sleep|poll|interval|ttl|abort|signal|cold|warm`; establish a budget: sum of serial steps vs the lowest cap in the chain; real traces/timestamps if accessible (percentiles, not averages).
+**Symptoms**: intermittent cutoffs at constant duration, "works locally", slow first call, second request succeeds.
+
+## L06 Concurrency and resources
+
+**Question**: what happens when several things arrive at once or resources are scarce?
+**Look for**: saturated connection pool (the error often blames the database while the local pool is full); slow cold connection; locks, queues, semaphores without limit or deadline; event loop blocked by synchronous work; descriptor/memory/process leak; race between writes; no backpressure (producer faster than consumer); provider rate limits; reentrancy (same action launched twice); double-click/burst; background tasks without an owner.
+**Probes**: `pool|max_connections|semaphore|mutex|lock|queue|worker|thread|spawn|async|await|Promise.all|rate|throttle|debounce|singleton|global state|setInterval`; (retries × concurrency) vs pool size; no idempotence = double effects.
+**Symptoms**: connection errors under load, total freeze then recovery, doubled effects, climbing memory.
+
+## L07 State, context and memory
+
+**Question**: is the needed information still there, consistent and in the right order when needed?
+**Look for**: context window growing until overflow; compression/summarization breaking tool call↔result pairing or losing the goal; in-memory state lost on restart/deploy/different serverless instance; stale cache; state lagging behind the UI (reading stale state in a closure); impossible resume after a cut; session mixed between users/projects; memory written but never read back (telemetry disguised as memory); plan overwritten by a catch-up; idempotence.
+**Probes**: `cache|memo|session|store|state|ref|global|singleton|localStorage|redis|ttl|invalidate|compact|summarize|truncate history|resume|checkpoint`; for each piece of "remembered" data: who writes it, who reads it (zero readers = decorative).
+**Symptoms**: the assistant "forgets", stale text served, different behavior after a refresh/redeploy.
+
+## L08 Guardrails, permissions, authorizations
+
+**Question**: do the guards let legitimate use through and stop illegitimate use, and at what cost to the user?
+**Look for**: missing permission/scope/capability silently blocking (very frequent on capability apps: desktop, mobile, extensions); refusal by default without a message; confirmations so frequent they are accepted 99% of the time (approval fatigue = empty guard); guard applied on one entry point but not another; too-narrow allowlist; sandbox forbidding the necessary path; expired tokens without renewal; dev/prod rights difference; missing access controls (also a security risk: flag it).
+**Probes**: `permission|scope|capability|allow|deny|guard|policy|confirm|approve|sandbox|role|acl|csp|cors|origin|token|expires|refresh`; compare the set of allowed actions to the set each capability needs; accepted/refused confirmation rate if logged.
+**Symptoms**: "nothing happens" on click, silent refusal, window or resource inaccessible only in build.
+
+## L09 Dependencies and integrations
+
+**Question**: what happens when what you depend on is slow, absent, changed or refuses?
+**Look for**: single provider without fallback; fallback masking the outage; removed/changed version/model/API; exhausted quota/credit; missing key in prod; network/proxy/firewall; local dependency (binary, service, driver, OS, Wayland vs X11, browser) absent for the end user; transport that only works locally (localhost called from a remote function); "free" providers that disappeared; stale model/provider list; misaligned packages (undeclared peers, mismatched SDK versions).
+**Probes**: all hardcoded URLs/hosts/endpoints; `localhost|127.0.0.1|0.0.0.0`; list of external dependencies and for each: fallback? deadline? surfaced error?; `package.json`/`pyproject`/`Cargo.toml`: peers, floating versions, duplicated packages; health check.
+**Symptoms**: works only on the developer's machine, sudden outage with no code change, 401/403/429/5xx errors.
+
+## L10 Errors, recovery and false successes
+
+**Question**: when something fails, does the system know, say so, and know how to recover?
+**Look for**: **silent no-op** (the function returns a plausible result while doing nothing: default value, empty list, constant `ok: true`, "not implemented" path returning success); swallowed exceptions (`catch {}`, `except: pass`, `.catch(() => {})`); partial failure reported as success; "done" status on cap reached; fallback overwriting the previous model/step's answer; half-done side effects without rollback; untyped errors (everything becomes "unknown error"); ignored exit codes; missing effect assertion (nobody checks the action actually happened); retry loops on unrecoverable errors, and conversely the one recoverable error left unhandled.
+**Probes**: `catch|except|rescue|recover|unwrap_or|\|\| \[\]|\?\? \{\}|return true|ok: true|success: true|TODO|FIXME|not implemented|stub|noop|mock|fallback|ignore|swallow|exit code|\.status`; for each side-effecting function: where is the proof the effect happened? Write test: call with invalid input, watch whether the failure is visible.
+**Symptoms**: the assistant announces it did what it did not do; zero errors in the logs while the user sees the failure.
+
+## L11 Output and presentation
+
+**Question**: does the obtained result reach the user, readable and faithful?
+**Look for**: result produced but not displayed (hidden panel, tab, scroll); rendering derived from the model's text instead of execution data; display truncation with no way to fetch the rest; broken formatting (markdown, `$` currency, apostrophes, fences shared with the stream); UI language different from the detected language; missing progress indication ("it's slow" = "I see nothing"); links/IDs copied by the model instead of injected; components vanishing on some routes; theme (contrast, light/dark mode).
+**Probes**: render paths for each result type; component per output type: does it exist?; `dangerouslySetInnerHTML|innerHTML|overflow:hidden|display:none|hidden|truncate|line-clamp|ellipsis`.
+**Symptoms**: "it worked but I saw nothing", empty card, text cut clean off.
+
+## L12 Data and persistence
+
+**Question**: is what is written consistent, durable, retrievable?
+**Look for**: unapplied migrations or desync journal; code schema ≠ database schema; missing transactions where needed (or drivers not supporting them); non-atomic writes; missing keys/uniques; missing indexes (slow query at scale); orphan data; fields written never read; ill-suited column type (embedding dimension, text vs vector); backups; timezones/date formats; unfiltered soft deletes.
+**Probes**: migrations vs introspection of the real schema; `transaction|BEGIN|commit|rollback|unique|index|foreign key|cascade|deleted_at|default|NOT NULL`; count real rows per used table (a 0-row table is a capability never exercised).
+**Symptoms**: "table does not exist" in prod only, duplicates, vanished data, query crawling as volume grows.
+
+## L13 Configuration, environments, deployment
+
+**Question**: does the system actually built, deployed and launched behave like the one tested?
+**Look for**: missing env var in prod (or declared but never read); different default per environment; flag enabled only in dev; build stripping code or permissions (tree-shaking, window capabilities); client pointed at a dev server; compute region ≠ database region (latency); static assets missing from the package; CSP/CORS; out-of-process scheduler/cron never wired in prod; stale `dist/` artifact; secrets in plaintext; repo documentation drifted from reality (test command that does not start, dead scripts).
+**Probes**: all env reads (`process.env|os.environ|env::var|getenv|import.meta.env`) vs what is set; `.env.example` files, deployment config, CI; dev/prod behavior diff; actually run the build command.
+**Symptoms**: "works only in dev", crons at 0 executions, a function existing locally and not in prod.
+
+## L14 Observability and diagnosability
+
+**Question**: if it fails, will we know, and can we find out why quickly?
+**Look for**: untraced call (a whole path missing from traces, making measured latency misleading); metric not measuring what it claims; logs without a correlation ID; missing flush on ephemeral platform (everything lost silently); log level cutting useful info; missing alerts; uncategorized errors; failures shown to the user without a reason; telemetry feeding no decision.
+**Probes**: `trace|span|metric|log|logger|sentry|otel|telemetry|flush|correlation|request_id`; list of critical paths and for each: trace? metric? alert?; compare measured duration to perceived duration.
+**Symptoms**: "we don't know why", outages discovered by users.
+
+## L15 Quality gates and tests
+
+**Question**: do tests and checks actually prove it works?
+**Look for**: suite that does not start (right command ≠ documented one); tests excluded by config or never run in CI; CI gate red for a long time (people learn to ignore it); test depending on an LLM/network and flaking; mocks replacing the actually failing path; coverage smoothed by small files while the core sits at 0-10%; trivial assertions; non-blocking typecheck; no integration tests on critical paths; undocumented pre-existing failure.
+**Probes**: run the **documented** test command and note what happens; test file list vs what the config includes; coverage per file (not global); `skip|todo|xit|ignore|only|@pytest.mark.skip|continue-on-error`.
+**Symptoms**: "it's green" but the regression slips through; number of executed tests far below the number existing.
+
+## L16 Cost and scale
+
+**Question**: at 10× or 100× the load, do budgets (money, tokens, compute) hold?
+**Look for**: multiplied LLM/API calls (call count × output size = cost and latency); giant prompt rebuilt every turn; N+1; quadratic algorithms; unbounded growth (logs, history, cache, queues); no pagination; no cache where the result is stable; no spend cap; uncoordinated parallel tasks exhausting a quota; client-side rebuild of large data (catalog in the bundle).
+**Probes**: loops containing I/O calls; payload sizes; `for ... await|map(async|SELECT in loop|.all()|findMany() without limit`; tokens consumed per typical request (measured if telemetry exists).
+**Symptoms**: bill/latency exploding with usage, memory or database growing endlessly.
+
+## L17 Human flow and experience
+
+**Question**: can a real user carry the request through without being blocked by the design?
+**Look for**: dead end (no next step, no way back); too many confirmations or choices; exposed internal vocabulary; first launch/onboarding showing no step; permissions to grant with no explanation; incomprehensible errors; shortcuts conflicting with each other (a global shortcut blocking a floating composer); accessibility (keyboard, screen reader, contrasts); broken layout (mobile, small screens, windows); missing empty/loading/error states; buried capability nobody finds.
+**Probes**: walk the phase 1 scenarios as a user; inventory states (empty/loading/error/success) per screen; global event listeners; visible text vs target-audience vocabulary.
+**Symptoms**: "I didn't know that existed", abandonment at a precise step, support repeating the same explanation forever.
+
+---
+
+## Custom lenses
+
+When the request invites it (compliance, accessibility, i18n, energy, backward compatibility, privacy…), create an `X1…` lens: a question, what to look for, probes, symptoms, in the same format. Declare it in `ledger.py init --extra-lens`.
+
+## Interactions to look for systematically
+
+1. Upstream deadline < downstream deadline (the client gives up before the server).
+2. Cap (tools, items, tokens) < size of the set it must process.
+3. Retries × concurrency > pool or quota capacity.
+4. Context compression × tool call/result protocol.
+5. Guard applied on one entry point, absent on the others.
+6. Robustness fallback masking the failure supervision was supposed to see.
+7. Dev ≠ prod: transport, address, flags, regions, build permissions.
+8. Aliases/mapping tables defined twice and diverging.
+9. Complete capability but behind a category/planner that never picks it.
+10. Green test replacing with a mock exactly the failing component.

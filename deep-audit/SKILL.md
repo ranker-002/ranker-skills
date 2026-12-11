@@ -1,168 +1,168 @@
 ---
 name: deep-audit
-description: Audit exhaustif et prouvé de n'importe quel système (app, agent IA / chat, API, desktop, mobile, pipeline, CLI, infra, process) pour trouver tous les goulots d'étranglement (bottlenecks) et défauts qui empêchent une capacité ou une demande utilisateur de s'exécuter correctement, puis livrer un plan de résolution complet. À utiliser dès que l'utilisateur demande un audit, une revue complète, un diagnostic, « trouve les bottlenecks / goulots / blocages / points de défaillance », « pourquoi ça ne marche pas / c'est lent / c'est fragile », « audite les capacités / le chat / les outils / le flux X », « qu'est-ce qui empêche X de marcher », « ne laisse rien au hasard », « audit avant release », ou toute demande d'état des lieux fiable d'un système, même formulée vaguement et sans le mot « audit ». Fonctionne pour tout projet, pilote une équipe de sous-agents (par défaut 5 Haiku high + 2 Sonnet medium + 1 Sonnet high), vérifie chaque constat de façon adverse et prouve la couverture avec une matrice capacités × lentilles.
+description: Exhaustive, proof-based audit of any system (app, AI agent/chat, API, desktop, mobile, pipeline, CLI, infra, process) to find every bottleneck and defect that prevents a capability or a user request from executing correctly, then deliver a complete resolution plan. Use whenever the user asks for an audit, a full review, a diagnosis, "find the bottlenecks / choke points / failure points", "why doesn't it work / is it slow / is it fragile", "audit the capabilities / chat / tools / X flow", "what prevents X from working", "leave nothing to chance", "audit before release", or any reliable-state-of-play request, even vaguely worded and without the word "audit". Works for any project, drives a team of sub-agents (by default 5 Haiku high + 2 Sonnet medium + 1 Sonnet high), adversarially verifies each finding, and proves coverage with a capability × lens matrix.
 ---
 
 # Deep Audit
 
-Un audit est réussi quand l'utilisateur peut dire : « la question que j'ai posée a reçu une réponse complète, chaque affirmation est prouvée, et je sais exactement quoi corriger, dans quel ordre, et comment vérifier ». Ce skill n'est pas une checklist figée : il fournit une méthode, un vocabulaire de défauts et une machinerie de couverture, que tu **adaptes à la demande précise** de l'utilisateur.
+An audit succeeds when the user can say: "the question I asked got a complete answer, every claim is proven, and I know exactly what to fix, in what order, and how to verify". This skill is not a frozen checklist: it provides a method, a defect vocabulary and coverage machinery, which you **adapt to the user's precise request**.
 
-## Ce qu'est un bottleneck ici
+## What a bottleneck is here
 
-Pas seulement une lenteur. Un bottleneck est **tout point de la chaîne « demande → résultat » où le flux est bloqué, rétréci, dévié, falsifié ou ralenti**. Sept modes, à nommer dans chaque constat :
+Not just slowness. A bottleneck is **any point in the "request → result" chain where the flow is blocked, throttled, diverted, falsified or slowed**. Seven modes, to name in every finding:
 
-| Mode | Signification | Exemple générique |
+| Mode | Meaning | Generic example |
 |---|---|---|
-| **Bloque** | la capacité ne peut pas s'exécuter | outil déclaré mais jamais exposé, permission refusée par défaut |
-| **Étrangle** | elle s'exécute, mais plafonnée | cap à 15 éléments sur 500, troncature silencieuse |
-| **Dévie** | la demande part vers la mauvaise capacité | routeur qui choisit la mauvaise catégorie, alias divergents |
-| **Falsifie** | succès apparent, rien n'a eu lieu | fonction qui renvoie un résultat plausible sans agir (no-op), erreur avalée |
-| **Ralentit** | coût en temps/jetons/argent hors budget | timeout mal ordonné, cold start, N appels séquentiels |
-| **Fragilise** | marche en démo, casse sous charge/variation | pool saturé, dépendance sans repli, état partagé |
-| **Aveugle** | on ne peut pas voir que ça échoue | métrique qui mesure autre chose, logs absents, test qui ne tourne pas |
+| **Blocks** | the capability cannot execute | tool declared but never exposed, permission refused by default |
+| **Throttles** | it executes, but capped | cap at 15 items out of 500, silent truncation |
+| **Diverts** | the request goes to the wrong capability | router picks the wrong category, divergent aliases |
+| **Falsifies** | apparent success, nothing happened | function returns a plausible result without acting (no-op), swallowed error |
+| **Slows** | time/token/money cost over budget | misordered timeout, cold start, N sequential calls |
+| **Fragilizes** | works in demo, breaks under load/variation | saturated pool, dependency without fallback, shared state |
+| **Blinds** | you cannot see that it fails | metric measuring something else, missing logs, test that never runs |
 
-Les défauts qui **falsifient** et rendent **aveugle** sont les plus dangereux : personne ne les remarque. Remonte-les d'un niveau de gravité.
+Defects that **falsify** and **blind** are the most dangerous: nobody notices them. Raise them by one severity level.
 
-## Règles de fond
+## Ground rules
 
-- **Lecture seule sur la cible.** Un audit ne modifie rien (sauf si l'utilisateur demande explicitement la correction : phase 7). Pas de commande destructive, pas de migration, pas d'envoi de message, pas d'appel payant non demandé. Ne recopie aucun secret dans le rapport.
-- **Aucun constat sans preuve.** Chaque constat cite `fichier:ligne`, sortie de commande, requête en base, trace ou mesure. Un « il me semble que » n'est pas un constat, c'est une hypothèse à vérifier ou à classer `PLAUSIBLE`.
-- **Mesurer avant de lire quand c'est possible.** Si logs, traces, base de données, télémétrie ou tests exécutables sont accessibles, ils disent le vrai ; le code dit l'intention. Lance les tests/typecheck/lint existants : une porte de qualité rouge ou des suites qui ne démarrent pas sont déjà des constats.
-- **Exhaustivité par mécanisme, pas par échantillon.** Un défaut dans un mécanisme partagé touche toutes ses instances. Audite le mécanisme, puis énumère les instances par balayage scripté (grep/AST/liste), pas par échantillonnage à l'œil. Si tu dois échantillonner, écris-le dans la matrice.
-- **Respecte les conventions du projet** : lis `CLAUDE.md` / `AGENTS.md` / README pour savoir où ranger le rapport, quelle langue, quelles interdictions, quelle mémoire à mettre à jour.
-- Réponds dans la langue de l'utilisateur ; le rapport suit la même langue.
+- **Read-only on the target.** An audit modifies nothing (unless the user explicitly requests correction: phase 7). No destructive command, no migration, no message sending, no paid call not requested. Never copy a secret into the report.
+- **No finding without proof.** Every finding cites `file:line`, a command output, a database query, a trace or a measurement. "It seems to me that" is not a finding, it is a hypothesis to verify or to classify `PLAUSIBLE`.
+- **Measure before reading when possible.** If logs, traces, a database, telemetry or runnable tests are accessible, they tell the truth; the code tells the intention. Run the existing tests/typecheck/lint: a red quality gate or suites that fail to start are already findings.
+- **Exhaustiveness by mechanism, not by sample.** A defect in a shared mechanism touches all its instances. Audit the mechanism, then enumerate the instances by scripted sweep (grep/AST/list), not by eyeballing a sample. If you must sample, write it in the matrix.
+- **Respect the project's conventions**: read `CLAUDE.md` / `AGENTS.md` / README to know where to put the report, which language, which prohibitions, which memory to update.
+- **Answer in the user's language**; the report follows the same language.
 
 ## Workflow
 
 ```
-0 Contrat → 1 Cartographie → 2 Matrice → 3 Dispatch → 4 Vérification adverse → 5 Clôture couverture → 6 Rapport + plan → 7 Correction (si demandée)
+0 Contract → 1 Mapping → 2 Matrix → 3 Dispatch → 4 Adversarial verification → 5 Coverage closure → 6 Report + plan → 7 Correction (if requested)
 ```
 
-Crée dès la phase 0 un dossier de travail (`<scratchpad>/audit-<slug>/` ou, à défaut, `.audit/<slug>/`) contenant `ledger.json`. Le script `scripts/ledger.py` (stdlib seule) tient le registre : matrice de couverture, constats, vérifications, contrôle de complétude. Voir « Registre » plus bas.
+From phase 0, create a working folder (`<scratchpad>/audit-<slug>/` or, failing that, `.audit/<slug>/`) containing a `ledger.json`. The `scripts/ledger.py` script (stdlib only) keeps the registry: coverage matrix, findings, verifications, completeness gate. See "Registry" below.
 
-### Phase 0 : Contrat d'audit
+### Phase 0: Audit contract
 
-Transforme la demande en contrat écrit (5-10 lignes, dans le ledger et en tête du rapport). Déduis tout ce que tu peux de la demande et du contexte ; ne pose **qu'une** question, et seulement si une mauvaise réponse ferait auditer la mauvaise chose.
+Turn the request into a written contract (5-10 lines, in the ledger and at the head of the report). Deduce everything you can from the request and the context; ask **only one** question, and only if a wrong answer would audit the wrong thing.
 
-- **Objet** : quel système, quelle version/branche, quel environnement (dev, prod, les deux ; l'écart entre les deux est lui-même un terrain à bottlenecks).
-- **Question** : ce que l'utilisateur veut savoir ou garantir, dans ses mots. « Tout ce qu'il est capable de faire » = audit de capacités ; « pourquoi c'est lent » = audit de latence ; « avant release » = audit de portes et de régressions.
-- **Périmètre** : dedans / dehors. Par défaut, toute la chaîne de bout en bout, y compris ce qui est à la frontière (plateforme d'hébergement, fournisseurs externes, OS).
-- **Axe** : par défaut « tout ce qui peut empêcher l'exécution correcte d'une capacité ou d'une demande ». Un axe plus étroit (sécurité, coût, latence) pondère les lentilles mais ne supprime jamais les autres : un goulot hors axe qui bloque la capacité reste un constat.
-- **Profondeur** : exhaustive par défaut. L'utilisateur qui dit « ne laisse rien au hasard » l'a déjà dit : cela impose la matrice de couverture complète (phase 5).
-- **Moyens de preuve disponibles** : code seul, exécution locale, base de données, logs/traces prod, tests. Note ce qui manque : ce sera dans « non vérifié ».
-- **Livrable** : rapport + plan de résolution ordonné + registre. Plus la correction si demandée.
+- **Object**: which system, which version/branch, which environment (dev, prod, both; the gap between the two is itself bottleneck terrain).
+- **Question**: what the user wants to know or guarantee, in their words. "Everything it is capable of doing" = capability audit; "why is it slow" = latency audit; "before release" = gates and regressions audit.
+- **Scope**: in / out. By default, the whole chain end to end, including the boundary (hosting platform, external providers, OS).
+- **Axis**: by default "everything that can prevent a capability or a request from executing correctly". A narrower axis (security, cost, latency) weights the lenses but never removes the others: an off-axis bottleneck that blocks the capability remains a finding.
+- **Depth**: exhaustive by default. A user who says "leave nothing to chance" has already said it: this mandates the full coverage matrix (phase 5).
+- **Available means of proof**: code alone, local execution, database, prod logs/traces, tests. Note what is missing: it will go into "Not verified".
+- **Deliverable**: report + ordered resolution plan + registry. Plus correction if requested.
 
-Adapte la forme à la demande. Ex. : « pourquoi X ne marche pas » → trace d'un seul chemin en différentiel (marche vs ne marche pas) avant tout balayage. « Audit des capacités du chat » → l'inventaire des capacités est le cœur. « C'est lent » → décomposition du budget de latence, mesures d'abord. Lis `references/target-types.md` pour le type de cible rencontré.
+Adapt the form to the request. E.g.: "why doesn't X work" → trace a single path differentially (works vs doesn't work) before any sweep. "Audit the chat's capabilities" → the capability inventory is the heart. "It's slow" → latency budget decomposition, measurements first. Read `references/target-types.md` for the type of target encountered.
 
-### Phase 1 : Cartographie (le dénominateur de l'audit)
+### Phase 1: Mapping (the audit's denominator)
 
-Établis la liste de **ce que le système prétend faire**, par trois sources, et compare-les :
+Establish the list of **what the system claims to do**, from three sources, and compare them:
 
-1. **Déclaré** : docs, README, prompts système, catalogues d'outils/routes/commandes, menus d'UI, specs d'API, flags, marketing.
-2. **Implémenté** : points d'entrée, handlers, registres, exports effectifs.
-3. **Exercé** : tests, logs, traces, lignes en base, usage réel.
+1. **Declared**: docs, README, system prompts, tool/route/command catalogs, UI menus, API specs, flags, marketing.
+2. **Implemented**: entry points, handlers, registries, effective exports.
+3. **Exercised**: tests, logs, traces, database rows, real usage.
 
-L'écart entre ces trois ensembles est une classe de constats à part entière : déclaré mais non atteignable, implémenté mais non déclaré (invisible pour l'utilisateur et le routeur), jamais exercé (non prouvé). Numérote chaque capacité `C01…` (nom, point d'entrée, famille). Si l'inventaire dépasse ~60 éléments, la matrice travaille par **famille** (`F-…`), mais chaque famille garde son effectif compté et ses instances énumérées par balayage dans le ledger.
+The gap between these three sets is a class of findings of its own: declared but unreachable, implemented but undeclared (invisible to the user and the router), never exercised (unproven). Number each capability `C01…` (name, entry point, family). If the inventory exceeds ~60 items, the matrix works by **family** (`F-…`), but each family keeps its counted headcount and its instances enumerated by sweep in the ledger.
 
-Définis ensuite 5 à 12 **scénarios de bout en bout** réalistes : les parcours les plus fréquents, les plus critiques, et des cas adverses (demande ambiguë, très longue, simultanée, hors ligne, dépendance dégradée, premier lancement/démarrage à froid, permission refusée, échec partiel, mauvaise langue, entrée volumineuse). Ils servent à tracer la chaîne complète : les goulots d'interaction n'apparaissent que là.
+Then define 5 to 12 **end-to-end scenarios**: the most frequent, the most critical, and adverse cases (ambiguous request, very long, simultaneous, offline, degraded dependency, first launch/cold start, permission refused, partial failure, wrong language, huge input). They serve to trace the complete chain: interaction bottlenecks only appear there.
 
-### Phase 2 : Matrice capacités × lentilles
+### Phase 2: Capability × lens matrix
 
-Chaque capacité traverse une **chaîne de vie** ; un bottleneck est un maillon qui casse :
+Each capability crosses a **lifecycle chain**; a bottleneck is a broken link:
 
-`Intention → Routage/sélection → Exposition (atteignabilité) → Autorisation/garde-fous → Contrat d'entrée → Exécution (dépendances, ressources, temps) → Contrat de sortie → Présentation/retour → Persistance/état → Reprise/observabilité`
+`Intent → Routing/selection → Exposure (reachability) → Authorization/guardrails → Input contract → Execution (dependencies, resources, time) → Output contract → Presentation/return → Persistence/state → Recovery/observability`
 
-Les **lentilles** (L01…L17 dans `references/bottleneck-taxonomy.md`) sont les questions systématiques posées à chaque maillon : atteignabilité, routage, contrats, plafonds/troncatures, temps/timeouts, concurrence/ressources, état/contexte, garde-fous, dépendances, erreurs/faux succès, présentation, données, config/env, observabilité, portes de qualité, coût/échelle, flux humain. **Lis ce fichier en entier avant de dispatcher** : il contient, pour chaque lentille, les questions, les sondes (motifs de recherche agnostiques du langage) et les symptômes typiques.
+The **lenses** (L01…L17 in `references/bottleneck-taxonomy.md`) are the systematic questions asked at each link: reachability, routing, contracts, caps/truncations, time/timeouts, concurrency/resources, state/context, guardrails, dependencies, errors/false successes, presentation, data, config/env, observability, quality gates, cost/scale, human flow. **Read that file in full before dispatching**: for each lens, it contains the questions, the probes (language-agnostic search patterns) and typical symptoms.
 
-La taxonomie est un menu, pas un mandat. Ajoute des lentilles sur mesure quand la demande l'exige (accessibilité, conformité, i18n, énergie…) : `ledger.py init` accepte des lentilles personnalisées. Marque une lentille `na` seulement avec une raison écrite.
+The taxonomy is a menu, not a mandate. Add custom lenses when the request requires it (accessibility, compliance, i18n, energy…): `ledger.py init` accepts custom lenses. Mark a lens `na` only with a written reason.
 
-Cherche explicitement les **interactions** : deux limites chacune correcte mais incompatibles (timeout amont plus court qu'aval, plafond d'outils < nombre d'outils exposés, retries × concurrence qui saturent un pool, compression de contexte qui casse l'appariement appel/résultat).
+Explicitly look for **interactions**: two limits each correct but incompatible (upstream timeout shorter than downstream, tool cap < number of exposed tools, retries × concurrency saturating a pool, context compression breaking call/result pairing).
 
-### Phase 3 : Dispatch des sous-agents
+### Phase 3: Sub-agent dispatch
 
-L'équipe par défaut (préférence permanente du propriétaire du skill ; un ordre contraire de l'utilisateur prime) : **8 agents lancés en parallèle dans un seul tour**.
+The default team (the skill owner's permanent preference; an opposing user order wins): **8 agents launched in parallel in a single turn**.
 
-| Rôle | Modèle / effort | Nature du travail |
+| Role | Model / effort | Nature of the work |
 |---|---|---|
-| 5 × Balayeur | Haiku, `effort: high` | zones larges, mécaniques, énumérables : inventaire, plafonds/timeouts/limites, config/env, erreurs et faux succès, tests/portes |
-| 2 × Analyste | Sonnet, `effort: medium` | zones de complexité moyenne : routage/contrats/schémas, état/concurrence/dépendances |
-| 1 × Traceur senior | Sonnet, `effort: high` | le plus dur : traces de bout en bout des scénarios critiques, interactions entre limites, puis vérification adverse en phase 4 |
+| 5 × Sweeper | Haiku, `effort: high` | wide, mechanical, enumerable zones: inventory, caps/timeouts/limits, config/env, errors and false successes, tests/gates |
+| 2 × Analyst | Sonnet, `effort: medium` | medium-complexity zones: routing/contracts/schemas, state/concurrency/dependencies |
+| 1 × Senior tracer | Sonnet, `effort: high` | the hardest part: end-to-end traces of critical scenarios, interactions between limits, then adversarial verification in phase 4 |
 
-L'attribution suit la **complexité du raisonnement**, pas la taille des fichiers : Haiku excelle à énumérer et comparer des listes avec un format de sortie strict ; il est faible pour déduire une panne distribuée sur 5 fichiers. Donne donc aux Haiku des tâches fermées (« liste toutes les occurrences de X avec leur valeur et l'endroit où elles sont lues »), aux Sonnet les raisonnements causaux. Le détail du découpage, les gabarits de brief et le format de sortie JSON sont dans `references/agent-roster.md` : **lis-le avant de lancer**.
+Assignment follows **reasoning complexity**, not file size: Haiku excels at enumerating and comparing lists with a strict output format; it is weak at deducing a failure distributed over 5 files. Give Haiku closed tasks ("list every occurrence of X with its value and where it is read"), and Sonnet the causal reasoning. The breakdown detail, brief templates and JSON output format are in `references/agent-roster.md`: **read it before launching**.
 
-Règles de dispatch :
-- Passe `model` (`haiku` / `sonnet`) et `effort` (`high` / `medium`) à l'outil de sous-agents ; ils sont ici demandés explicitement par la préférence de l'utilisateur. Cet outil change de nom et d'options selon le harnais (`Agent` dans Claude Code, `subagent` avec un nom d'agent dans OpenCode, `spawn_agent` dans Codex) : cherche-le avec `search` si besoin, traduis `model`/`effort` dans ce que le harnais accepte, et si aucune option d'effort n'existe, compense par la taille de la tâche (plus étroite = plus fiable). Lance en arrière-plan, tous dans le même tour, puis attends les notifications (pas de polling).
-- Chaque brief est autonome : l'agent ne voit pas ta conversation. Donne-lui le contrat, sa zone, ses lentilles, les règles de preuve, le format de sortie, l'interdiction d'écrire dans la cible.
-- Les rapports d'agents ne sont pas visibles de l'utilisateur : c'est toi qui synthétises. Fusionne-les dans le ledger (`ledger.py merge`).
-- Un agent qui rend un résultat mince, sans cellule `not-checked` honnête ni preuve, est relancé en plus étroit (zone réduite, tâche plus fermée), pas accepté.
-- Sans accès aux sous-agents, ou si l'utilisateur impose une autre équipe, exécute les mêmes passes toi-même, séquentiellement, avec la même discipline de ledger. Cible minuscule : réduis le nombre d'agents, jamais le nombre de lentilles.
+Dispatch rules:
+- Pass `model` (`haiku` / `sonnet`) and `effort` (`high` / `medium`) to the sub-agent tool; they are explicitly requested here by the user's standing preference. This tool changes name and options across harnesses (`Agent` in Claude Code, `subagent` with an agent name in OpenCode, `spawn_agent` in Codex): search for it if needed, translate `model`/`effort` into what the harness accepts, and if no effort option exists, compensate with task size (narrower = more reliable). Launch in the background, all in the same turn, then wait for notifications (no polling).
+- Each brief is self-contained: the agent does not see your conversation. Give it the contract, its zone, its lenses, the proof rules, the output format, the prohibition on writing to the target.
+- Agent reports are not visible to the user: you synthesize them. Merge them into the ledger (`ledger.py merge`).
+- An agent returning a thin result, without an honest `not-checked` cell or proof, is relaunched narrower (reduced zone, more closed task), not accepted.
+- Without sub-agent access, or if the user imposes another team, run the same passes yourself, sequentially, with the same ledger discipline. Tiny target: reduce the number of agents, never the number of lenses.
 
-### Phase 4 : Vérification adverse
+### Phase 4: Adversarial verification
 
-Les audits produisent des faux positifs (garde déjà présente en amont, code mort, chemin réservé aux tests, flag désactivé en prod, version déjà corrigée). Un constat faux coûte la confiance de l'utilisateur.
+Audits produce false positives (guard already present upstream, dead code, test-only path, flag disabled in prod, version already fixed). A false finding costs the user's trust.
 
-1. **Dédoublonne et regroupe par cause racine** : 40 symptômes sont souvent 5 causes. Un constat = une cause, N symptômes.
-2. **Réfutation** : pour chaque constat P0/P1 et tout constat de niveau de preuve ≤ E2, un agent *différent* de celui qui l'a trouvé (le Traceur senior, ou toi) tente de le réfuter : relit le code cité, cherche la garde ou le repli qui l'annule, vérifie que le chemin est vivant (appelé en prod, branche courante), reproduit si possible. Verdict : `CONFIRMED` / `REFUTED` / `PLAUSIBLE` (nécessite une exécution que tu ne peux pas faire ; dis laquelle).
-3. Les constats réfutés restent listés (une ligne chacun) : ils évitent de les ressortir au prochain audit.
+1. **Deduplicate and group by root cause**: 40 symptoms are often 5 causes. One finding = one cause, N symptoms.
+2. **Refutation**: for each P0/P1 finding and any finding of proof level ≤ E2, a *different* agent than the one who found it (the senior tracer, or you) attempts to refute it: rereads the cited code, looks for the guard or fallback that cancels it, checks the path is alive (called in prod, current branch), reproduces if possible. Verdict: `CONFIRMED` / `REFUTED` / `PLAUSIBLE` (requires an execution you cannot perform; say which).
+3. Refuted findings stay listed (one line each): they prevent re-deriving them at the next audit.
 
-Niveaux de preuve : **E4** reproduit/mesuré (exécution, base, trace) · **E3** tracé statiquement de bout en bout avec `fichier:ligne` à chaque maillon · **E2** lecture d'un seul site · **E1** inférence par motif. Un P0 exige E3 ou E4 et `CONFIRMED`.
+Proof levels: **E4** reproduced/measured (execution, database, trace) · **E3** traced statically end to end with `file:line` at every link · **E2** reading of a single site · **E1** pattern inference. A P0 requires E3 or E4 and `CONFIRMED`.
 
-### Phase 5 : Clôture de couverture
+### Phase 5: Coverage closure
 
-C'est ce qui rend « rien au hasard » vérifiable. Lance `python <skill>/scripts/ledger.py check ledger.json`. Il échoue tant que :
-- une cellule capacité × lentille est vide (`unchecked`) ;
-- une cellule `na` ou `not-checked` n'a pas de raison écrite ;
-- un constat n'a pas de preuve, de cause racine, de correctif ou de critère de validation ;
-- un P0/P1 n'est pas `CONFIRMED`/`PLAUSIBLE` avec vérificateur nommé ;
-- une cellule renvoie à un constat inexistant.
+This is what makes "nothing left to chance" verifiable. Run `python <skill>/scripts/ledger.py check ledger.json`. It fails as long as:
+- a capability × lens cell is empty (`unchecked`);
+- a `na` or `not-checked` cell has no written reason;
+- a finding has no proof, root cause, fix or validation criterion;
+- a P0/P1 is not `CONFIRMED`/`PLAUSIBLE` with a named verifier;
+- a cell references a nonexistent finding.
 
-Puis passe une **revue du trou** : quelles capacités n'apparaissent dans aucun constat et aucune cellule `ok` argumentée ? Quel module n'a été ouvert par aucun agent ? Quelle classe de la taxonomie n'a pas été appliquée ? Les interactions ont-elles été cherchées ? Chaque trou trouvé repart en phase 3 sur une zone étroite. Boucle jusqu'à `check` vert. Ce qui reste réellement invérifiable (pas de prod, pas de clé) est déclaré dans « Non vérifié », avec ce qu'il faudrait pour le vérifier : on ne cache jamais un trou.
+Then do a **hole review**: which capabilities appear in no finding and no argued `ok` cell? Which module was opened by no agent? Which taxonomy class was never applied? Were interactions looked for? Each hole found goes back to phase 3 on a narrow zone. Loop until `check` is green. Whatever remains genuinely unverifiable (no prod, no key) is declared in "Not verified", with what would be needed to verify it: never hide a hole.
 
-### Phase 6 : Rapport et plan de résolution
+### Phase 6: Report and resolution plan
 
-Utilise `references/report-template.md` (structure imposée). Le plan doit couvrir **100 % des constats confirmés** : chacun a un correctif concret (le plus petit changement suffisant, où le faire), un critère de validation (test, mesure, commande) et un effort (S/M/L). Les correctifs sont ordonnés en **lots** selon les dépendances (ce qui débloque le reste d'abord, puis gains rapides, puis durcissement). Fournis aussi un ordre de re-test : les cellules de la matrice à rejouer après chaque lot.
+Use `references/report-template.md` (imposed structure). The plan must cover **100% of confirmed findings**: each gets a concrete fix (the smallest sufficient change, where), a validation criterion (test, measurement, command) and an effort (S/M/L). Fixes are ordered in **batches** by dependency (what unblocks the rest first, then quick wins, then hardening). Also provide a re-test order: the matrix cells to replay after each batch.
 
-Gravité (écris la règle appliquée dans le rapport) :
-- **P0** : bloque ou falsifie une capacité centrale pour la plupart des cas d'usage ; ou perte de données ; ou faille exploitable.
-- **P1** : bloque ou dégrade nettement une capacité significative dans des conditions courantes.
-- **P2** : conditions particulières, contournement existant, ou dégradation modérée.
-- **P3** : latent, hygiène, durcissement.
-Remonte d'un niveau tout défaut silencieux (mode Falsifie/Aveugle).
+Severity (write the applied rule in the report):
+- **P0**: blocks or falsifies a central capability for most use cases; or data loss; or exploitable flaw.
+- **P1**: blocks or significantly degrades a significant capability under common conditions.
+- **P2**: particular conditions, existing workaround, or moderate degradation.
+- **P3**: latent, hygiene, hardening.
+Raise by one level any silent defect (mode Falsifies/Blinds).
 
-Écris le rapport dans le lieu conventionnel du projet (dossier de docs/notes/mémoire indiqué par `CLAUDE.md`/`AGENTS.md`) ou, à défaut, `audit-<slug>-<AAAA-MM-JJ>.md` à la racine de travail, avec `ledger.json` à côté. Dans le chat : verdict en 3-6 lignes, top des goulots, lien du rapport, ce que l'utilisateur doit décider ou faire. Publie en artefact seulement si l'utilisateur veut le partager.
+Write the report in the project's conventional location (docs/notes/memory folder indicated by `CLAUDE.md`/`AGENTS.md`) or, failing that, `audit-<slug>-<YYYY-MM-DD>.md` at the working root, with `ledger.json` alongside. In chat: verdict in 3-6 lines, top bottlenecks, report link, what the user must decide or do. Publish as an artifact only if the user wants to share it.
 
-### Phase 7 : Correction (seulement si demandée)
+### Phase 7: Correction (only if requested)
 
-« Audit et corrige » ou « applique le plan » active cette phase. Travaille par lot, branche dédiée selon les règles git du projet, un test qui échoue avant/passe après par constat, puis rejoue les cellules de matrice concernées et mets le ledger à jour (`ledger.py resolve F012 --note …`). Ne déclare un constat résolu qu'avec la preuve du critère de validation. Les actions sensibles ou irréversibles (migration prod, suppression, paiement, envoi) restent soumises à l'accord de l'utilisateur.
+"Audit and fix" or "apply the plan" activates this phase. Work batch by batch, dedicated branch per the project's git rules, one failing-before/passing-after test per finding, then replay the concerned matrix cells and update the ledger (`ledger.py resolve F012 --note …`). Declare a finding resolved only with the proof of its validation criterion. Sensitive or irreversible actions (prod migration, deletion, payment, sending) remain subject to the user's agreement.
 
-## Registre (`scripts/ledger.py`)
+## Registry (`scripts/ledger.py`)
 
 ```bash
-L=<chemin du skill>/scripts/ledger.py
-python $L init ledger.json --contract "Objet…; Question…" \
-   --caps "C01:Créer une tâche:tâches,C02:Recherche web:recherche" \
-   [--lenses default | L01,L04,… ] [--extra-lens "X1:Accessibilité"]
-python $L merge ledger.json agent1.json agent2.json     # fusionne les sorties d'agents
-python $L set-cell ledger.json C01 L05 ok --note "timeout 30s lu à api.ts:41, cohérent avec la plateforme"
-python $L verify ledger.json F003 CONFIRMED --by "traceur-senior" --note "reproduit, voir logs"
-python $L status ledger.json        # avancement de la couverture
-python $L check ledger.json         # porte de complétude (code retour ≠ 0 si trou)
-python $L report ledger.json        # matrice + constats triés en Markdown
+L=<skill path>/scripts/ledger.py
+python $L init ledger.json --contract "Object…; Question…" \
+   --caps "C01:Create a task:tasks,C02:Web search:search" \
+   [--lenses default | L01,L04,… ] [--extra-lens "X1:Accessibility"]
+python $L merge ledger.json agent1.json agent2.json     # merge agent outputs
+python $L set-cell ledger.json C01 L05 ok --note "30s timeout read at api.ts:41, consistent with the platform"
+python $L verify ledger.json F003 CONFIRMED --by "senior-tracer" --note "reproduced, see logs"
+python $L status ledger.json        # coverage progress
+python $L check ledger.json         # completeness gate (non-zero exit if a hole remains)
+python $L report ledger.json        # matrix + findings sorted as Markdown
 ```
 
-Les sorties d'agents suivent le format JSON de `references/agent-roster.md` ; `merge` renumérote les constats pour éviter les collisions et réécrit les renvois des cellules. Une cellule joker (`"cap": "*"`) est permise pour un balayage global, à condition d'une note qui dit ce qui a été balayé et comment.
+Agent outputs follow the JSON format in `references/agent-roster.md`; `merge` renumbers findings to avoid collisions and rewrites cell references. A wildcard cell (`"cap": "*"`) is allowed for a global sweep, provided a note says what was swept and how.
 
-## Fichiers de référence
+## Reference files
 
-- `references/bottleneck-taxonomy.md` : les 17 lentilles, sondes et symptômes. **À lire avant la phase 2.**
-- `references/target-types.md` : où trouver les capacités et quels goulots attendre selon le type de cible (agent IA/chat, API, front, desktop, mobile, CLI/SDK, pipeline, infra/CI, base de données, process non-code).
-- `references/agent-roster.md` : découpage de l'équipe, gabarits de brief, format de sortie. **À lire avant la phase 3.**
-- `references/report-template.md` : structure du rapport et fiche de constat.
+- `references/bottleneck-taxonomy.md`: the 17 lenses, probes and symptoms. **To read in full before phase 2.**
+- `references/target-types.md`: where to find capabilities and which bottlenecks to expect by target type (AI agent/chat, API, front, desktop, mobile, CLI/SDK, pipeline, infra/CI, database, non-code process).
+- `references/agent-roster.md`: team breakdown, brief templates, output format. **To read before phase 3.**
+- `references/report-template.md`: imposed structure, finding sheet.
 
-## Pièges fréquents de l'audit lui-même
+## Common audit pitfalls
 
-- S'arrêter à dix constats parce que la liste « fait complète » : la matrice, pas la fatigue, décide de la fin.
-- Auditer ce que le code dit faire au lieu de ce qui arrive : cherche toujours une trace d'exécution réelle.
-- Croire un test vert : vérifie qu'il tourne réellement (suites silencieusement ignorées, mocks qui masquent le vrai chemin, couverture lissée par les petits fichiers).
-- Proposer un correctif générique (« ajouter des retries ») : donne l'endroit, la valeur, le test.
-- Rapport qui n'agit pas sur la demande : relis le contrat de la phase 0 avant de rendre ; chaque point de la question doit avoir sa réponse explicite.
+- Stopping at ten findings because the list "looks complete": the matrix, not fatigue, decides the end.
+- Auditing what the code claims to do instead of what happens: always look for a real execution trace.
+- Believing a green test: verify it actually runs (silently ignored suites, mocks masking the real path, coverage smoothed by small files).
+- Proposing a generic fix ("add retries"): give the place, the value, the test.
+- A report that ignores the request: reread the phase 0 contract before delivering; every point of the question must have its explicit answer.

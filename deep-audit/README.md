@@ -2,46 +2,46 @@
 
 # deep-audit
 
-*Trouver tous les goulots d'étranglement — et le prouver.*
+*Find every bottleneck — and prove it.*
 
 </div>
 
 ---
 
-Un bottleneck n'est pas qu'une lenteur : c'est tout point de la chaîne *demande → résultat* où le flux est bloqué, rétréci, dévié, falsifié ou ralenti.
+A bottleneck is not just slowness: it is any point in the *request → result* chain where the flow is blocked, throttled, diverted, falsified or slowed.
 
 | | | | |
 |---|---|---|---|
-| **Bloque** | ne peut pas s'exécuter | **Falsifie** | succès apparent, rien n'a eu lieu |
-| **Étrangle** | plafonné en silence | **Ralentit** | hors budget temps / jetons |
-| **Dévie** | part vers la mauvaise capacité | **Fragilise** | casse sous charge ou variation |
-| | | **Aveugle** | on ne peut pas voir que ça échoue |
+| **Blocks** | cannot execute | **Falsifies** | apparent success, nothing happened |
+| **Throttles** | silently capped | **Slows** | over the time / token budget |
+| **Diverts** | goes to the wrong capability | **Fragilizes** | breaks under load or variation |
+| | | **Blinds** | you cannot see that it fails |
 
-Les deux derniers modes sont les plus dangereux : personne ne les remarque.
+The last two modes are the most dangerous: nobody notices them.
 
-## Comment ça marche
+## How it works
 
 ```
-Contrat → Cartographie → Matrice → Dispatch → Vérification adverse → Rapport + plan
+Contract → Mapping → Matrix → Dispatch → Adversarial verification → Report + plan
 ```
 
-- **Matrice capacités × lentilles** — chaque capacité traversée par 17 lentilles systématiques ; la couverture se prouve, cellule par cellule, dans un registre tenu par script (`scripts/ledger.py`, stdlib seule).
-- **Équipe de sous-agents** — balayeurs, analystes et traceur senior, chacun sur sa zone, aucun constat sans preuve `fichier:ligne`.
-- **Vérification adverse** — chaque constat P0/P1 est tenté d'être réfuté par un agent différent avant d'entrer au rapport.
-- **Plan ordonné** — correctif, critère de validation et effort pour 100 % des constats confirmés, livrés en lots selon les dépendances.
+- **Capability × lens matrix** — every capability crossed with 17 systematic lenses; coverage is proven, cell by cell, in a registry kept by script (`scripts/ledger.py`, stdlib only).
+- **Team of sub-agents** — sweepers, analysts and a senior tracer, each on their zone, no finding without `file:line` proof.
+- **Adversarial verification** — every P0/P1 finding is actively refuted by a different agent before it enters the report.
+- **Ordered plan** — fix, validation criterion and effort for 100% of confirmed findings, delivered in batches by dependency.
 
-## Déclencher
+## Triggering
 
-> « audite les capacités du chat, ne laisse rien au hasard »
+> "audit the chat's capabilities, leave nothing to chance"
 >
-> « pourquoi c'est lent ? trouve les bottlenecks »
+> "why is it slow? find the bottlenecks"
 >
-> « audit avant release »
+> "audit before release"
 
-## Contenu
+## Contents
 
-- [`SKILL.md`](SKILL.md) — la méthode complète, phases 0 à 7.
-- [`references/`](references/) — taxonomie des 17 lentilles, découpage de l'équipe, gabarits de brief, modèle de rapport.
-- [`scripts/ledger.py`](scripts/ledger.py) — le registre : matrice de couverture, constats, vérifications, porte de complétude.
+- [`SKILL.md`](SKILL.md) — the full method, phases 0 to 7.
+- [`references/`](references/) — the 17-lens taxonomy, team breakdown, brief templates, report template.
+- [`scripts/ledger.py`](scripts/ledger.py) — the registry: coverage matrix, findings, verifications, completeness gate.
 
 [← ranker-skills](../README.md) · [MIT](../LICENSE)

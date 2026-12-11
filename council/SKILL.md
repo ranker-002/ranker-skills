@@ -1,78 +1,78 @@
 ---
 name: council
-description: "Boucle council : améliorer une fonctionnalité par rounds notés /10 par un conseil LLM indépendant jusqu'à la note cible (10/10 par défaut). À utiliser dès que l'utilisateur demande un council/conseil, une boucle notée, « améliore jusqu'à X/10 », « lance le council », ou veut itérer avec évaluation externe à chaque amélioration — même sans le mot council, si la demande est d'améliorer itérativement jusqu'à un score mesuré."
-compatibility: "Nécessite un moyen de déléguer à un modèle configurable en thread séparé à chaque round (sous-agent/delegate_task avec modèle+variant choisis), git, et la capacité d'exécuter un banc réel de la fonctionnalité."
+description: "Council loop: improve a feature through rounds scored /10 by an independent LLM council until the target score (10/10 by default). Use whenever the user asks for a council, a scored loop, 'improve until X/10', 'run the council', or wants to iterate with external evaluation at each improvement — even without the word council, if the request is to improve iteratively up to a measured score."
+compatibility: "Requires a way to delegate to a configurable model in a separate thread each round (sub-agent/delegate_task with chosen model+variant), git, and the ability to run a real benchmark of the feature."
 ---
 
-# Council — améliorer par rounds notés jusqu'à la cible
+# Council — improve through scored rounds until the target
 
-Une boucle fermée : **mesurer → améliorer → commit → conseil note → répéter**, jusqu'à la note cible ou jusqu'au plafond prouvé. Le conseil est un LLM séparé, en thread neuf à chaque round, qui juge les résultats réels (banc), jamais les intentions du code.
+A closed loop: **measure → improve → commit → the council scores → repeat**, until the target score or until a proven ceiling. The council is a separate LLM, in a fresh thread each round, that judges real results (a benchmark), never the intentions of the code.
 
-## 0. Invocation — les trois questions avant tout code
+## 0. Invocation — the three questions before any code
 
-1. **La cible** : note demandée par l'utilisateur ; à défaut, **10/10**.
-2. **Le modèle du conseil** : s'il n'est pas nommé dans la demande, **poser la question en premier** (avant tout setup) : proposer le modèle par défaut de l'environnement (souvent le modèle gratuit puissant disponible, variant haut) + les alternatives réellement disponibles (via les capacités de délégation). Le modèle choisi vaut pour **tous** les rounds. Résoudre son **ID exact** (provider/modèle/variant) dans les capacités et le noter au ledger — « Spark xhigh » ne suffit pas, l'ID résolu si. L'utilisateur peut interrompre à tout moment pour en changer : accuser réception, noter le changement dans le ledger, l'appliquer au round suivant.
-3. **La fonctionnalité** : une phrase — quoi, pour qui, quel comportement « fini » ressemble.
+1. **The target**: the score requested by the user; by default, **10/10**.
+2. **The council model**: if it is not named in the request, **ask the question first** (before any setup): propose the environment's default model (often the powerful free model available, high variant) + the alternatives actually available (via the delegation capabilities). The chosen model applies to **all** rounds. Resolve its **exact ID** (provider/model/variant) in the capabilities and note it in the ledger — "Spark xhigh" is not enough, the resolved ID is. The user may interrupt at any time to change it: acknowledge, note the change in the ledger, apply it from the next round.
+3. **The feature**: one sentence — what, for whom, what "done" looks like.
 
-Si la demande ne contient ni mot council ni boucle notée, ne pas démarrer cette boucle : c'est une tâche d'amélioration ordinaire.
+If the request contains neither the word council nor a scored loop, do not start this loop: it is an ordinary improvement task.
 
-## 1. Round 0 — banc, grille, baseline (avant tout code de la fonctionnalité)
+## 1. Round 0 — benchmark, grid, baseline (before any code of the feature)
 
-1. **Branche propre** : worktree/branche dédiée depuis `origin/main` frais (fetch d'abord). Jamais le checkout sale ou une branche feature existante. Un commit par round sur cette branche.
-2. **Grille de notation figée** : 3 à 6 critères sur mesure pour la fonctionnalité (ex. pertinence, couverture, exploitabilité, fiabilité, honnêteté pour une recherche ; correctitude, robustesse, performance, qualité perçue pour un outil), chacun /10 + note globale /10. Écrite une fois, **jamais modifiée ensuite** — sinon les notes ne sont plus comparables.
-3. **Banc réel obligatoire** : un moyen d'exercer la fonctionnalité par ses vrais points d'entrée (pas de mocks de la chose mesurée) sur des cas représentatifs de l'usage réel, avec sorties sauvegardées par round : `baseline`, `r1`, `r2`… dans des fichiers datés/non écrasés (souvent `/tmp/opencode/` pour les bancs réseau, un script/test versionné sinon). Le banc précède tout code : **pas de banc mesurable = escalader, pas démarrer**.
-   - Disclose les limites d'environnement dans le banc (IP rate-limitée, quotas, premier appel froid) : le conseil doit pouvoir séparer bruit et structurel.
-   - Une requête de chauffe en tête si le premier appel du process est pénalisé (DNS froid, JIT) — étiquetée comme telle, exclue de la note.
-4. **Baseline mesurée** avant la première amélioration. Le ledger commence ici.
+1. **Clean branch**: dedicated worktree/branch from a fresh `origin/main` (fetch first). Never the dirty checkout or an existing feature branch. One commit per round on that branch.
+2. **Frozen scoring grid**: 3 to 6 criteria tailored to the feature (e.g. relevance, coverage, usability, reliability, honesty for a search; correctness, robustness, performance, perceived quality for a tool), each /10 plus an overall /10. Written once, **never modified afterwards** — otherwise scores are no longer comparable.
+3. **Mandatory real benchmark**: a way to exercise the feature through its real entry points (no mocking the thing being measured) on cases representative of real usage, with outputs saved per round: `baseline`, `r1`, `r2`… in dated, never-overwritten files (often `/tmp/opencode/` for network benchmarks, a versioned script/test otherwise). The benchmark precedes any code: **no measurable benchmark = escalate, do not start**.
+   - Disclose environment limits in the benchmark (rate-limited IP, quotas, cold first call): the council must be able to separate noise from structure.
+   - A warmup request at the head if the process's first call is penalized (cold DNS, JIT) — labeled as such, excluded from scoring.
+4. **Measured baseline** before the first improvement. The ledger starts here.
 
-## 2. Boucle par round
+## 2. The round loop
 
-1. **Lire le verdict précédent** (ou la baseline au round 1) : prendre ses écarts priorisés dans l'ordre. Classer chaque échec **système vs modèle** depuis les traces/sorties — corriger le système dans le code ; transformer les fautes de modèle en gardes (refus + relance dans le résultat d'outil, vérification d'effet, assertion), jamais en prompt plus long.
-2. **Implémenter** le plus petit changement complet qui adresse les écarts du haut de la liste (code + tests des règles nouvelles).
-3. **Tester** : suites ciblées vertes, typecheck, lint sur les fichiers touchés.
-4. **Re-mesurer** : relancer le banc → nouveau fichier `r<N>` (jamais écraser les précédents).
-5. **Committer** le round (message : ce qui change + pourquoi, pas la note — elle arrive après).
-6. **Lancer le conseil** : nouveau thread/sous-agent, modèle+variant choisis à l'invocation, brief autoportant (template §4). Le conseil ne modifie rien.
-7. **Reporter la note à l'utilisateur** en une ligne par round (note, delta, écart n°1).
+1. **Read the previous verdict** (or the baseline at round 1): take its prioritized gaps in order. Classify each failure **system vs model** from the traces/outputs — fix the system in code; turn model faults into guards (refusal + retry in the tool result, effect verification, assertion), never into a longer prompt.
+2. **Implement** the smallest complete change that addresses the top gaps (code + tests for the new rules).
+3. **Test**: targeted suites green, typecheck, lint on touched files.
+4. **Re-measure**: rerun the benchmark → new `r<N>` file (never overwrite previous ones).
+5. **Commit** the round (message: what changes + why, not the score — it comes after).
+6. **Run the council**: new thread/sub-agent, chosen model+variant, self-contained brief (template §4). The council modifies nothing.
+7. **Report the score to the user** in one line per round (score, delta, gap #1).
 
-## 3. Règles d'arrêt
+## 3. Stopping rules
 
-- **Cible atteinte** (note globale ≥ cible) → finir (§5).
-- **Plateau** : 2 rounds consécutifs sans gain de note globale **et** le conseil attribue le plafond à un mur externe (secret manquant, quota, réseau/IP, fournisseur) → **escalader** : arrêter la boucle, documenter le plafond et l'action exacte qui débloque au seul utilisateur (ex. « créer une clé API gratuite X et la poser dans .env »), livrer quand même (§5). Ne jamais tourner à vide en bouclant sur un mur externe.
-- **Modèle changé par l'utilisateur** en cours de boucle : appliquer dès le round suivant, noter dans le ledger. Ce n'est pas un redémarrage.
-- Un round qui régresse se corrige au round suivant ; une régression de label honnête (ex. `strong`→`weak` justifié) n'est pas une régression de code — le dire explicitement.
+- **Target reached** (overall score ≥ target) → finish (§5).
+- **Plateau**: 2 consecutive rounds with no overall-score gain **and** the council attributes the ceiling to an external wall (missing secret, quota, network/IP, provider) → **escalate**: stop the loop, document the ceiling and the exact action that only the user can take (e.g. "create a free X API key and put it in .env"), deliver anyway (§5). Never spin idle against an external wall.
+- **Model changed by the user** mid-loop: apply from the next round, note it in the ledger. This is not a restart.
+- A regressing round is corrected in the next round; an honest label regression (e.g. `strong`→`weak`, justified) is not a code regression — say so explicitly.
 
-## 4. Brief du conseil (template, à remplir par round)
+## 4. Council brief (template, to fill per round)
 
-> Tu es le CONSEIL d'évaluation, ROUND <N> (nouveau thread), de la fonctionnalité <X> de <projet>. Aucune modification de code. Note /10, preuves, sceptique.
+> You are the EVALUATION COUNCIL, ROUND <N> (fresh thread), of the feature <X> of <project>. No code modification. Score /10, proof, skeptical.
 >
-> HISTORIQUE : <trajectoire des notes + commits par round, 1 ligne chacun>. Grille figée (round 0) : <critères>. Ce round a implémenté : <résumé du commit>. (Round >1 : ses écarts prioritaires étaient <liste>.)
+> HISTORY: <score trajectory + commits per round, 1 line each>. Frozen grid (round 0): <criteria>. This round implemented: <summary of the commit>. (Round >1: its prioritized gaps were <list>.)
 >
-> BANCS : baseline <fichier>, round précédent <fichier>, round actuel <fichier> (warmup éventuel exclu). Code : <chemin/branche>. Contexte environnement à distinguer du structurel : <limites connues>.
+> BENCHMARKS: baseline <file>, previous round <file>, current round <file> (any warmup excluded). Code: <path/branch>. Environment context to distinguish from the structural: <known limits>.
 >
-> MÉTHODE : bancs + code uniquement. Ne relance pas de banc en rafale si la ressource mesurée est rate-limtable ; au plus une passe via <moyen de mesure> si un chiffre manque.
+> METHOD: benchmarks + code only. Do not rerun a benchmark in a burst if the measured resource is rate-limitable; at most one pass via <measurement means> if a number is missing.
 >
-> CRITÈRES par cas : <grille figée>. Pour chaque critère, dis si le signal mesuré peut être trompé (ex. un max qui blanchit un lot, un titre qui contient le mot sans répondre) — le conseil note le livré, pas le meilleur candidat.
+> CRITERIA per case: <frozen grid>. For each criterion, say whether the measured signal can be gamed (e.g. a max that whitewashes a batch, a title containing the word without answering) — the council scores what was delivered, not the best candidate.
 >
-> RENDU (français si l'utilisateur parle français) :
-> - NOTE GLOBALE X/10 (historique : …)
-> - Notes par cas du banc actuel + preuves citées (lignes)
-> - Chaque écart du round précédent : résolu / partiel / présent / régression introduite
-> - ÉCARTS RESTANTS priorisés vers la cible (cause code précise + correctif ; code vs environnement vs secret)
-> - VERDICT : gain réel vs round précédent ? Le plafond sans secret est-il atteint ? Quel est le secret/action minimum qui débloquerait la suite, échelon par échelon dans le code concerné ?
+> OUTPUT (in the user's language):
+> - OVERALL SCORE X/10 (history: …)
+> - Per-case scores of the current benchmark + cited proof (lines)
+> - Each gap from the previous round: resolved / partial / present / regression introduced
+> - REMAINING GAPS prioritized toward the target (precise code cause + fix; code vs environment vs secret)
+> - VERDICT: real gain vs previous round? Is the ceiling without the secret reached? What is the minimum secret/action that would unblock the next step, rung by rung in the relevant code?
 
-## 5. Livraison
+## 5. Delivery
 
-- Un commit par round ; **PR finale vers la branche par défaut, jamais mergée sans feu vert explicite** de l'utilisateur. Le corps de PR contient : trajectoire des notes par round, preuves banc par banc (2-3 lignes), plafond atteint le cas échéant + l'action requise de l'utilisateur, risques/rollback.
-- Nettoyage : supprimer les bancs temporaires non versionnés (tests jetables), garder les sorties de banc hors dépôt ou dans le ledger si le projet les conserve.
-- Si le projet a une mémoire durable (Brain, learnings…), y consigner : notes par round, plafond, secret/action en attente — en une leçon par fichier, pas un rapport.
+- One commit per round; **final PR toward the default branch, never merged without the user's explicit go-ahead**. The PR body contains: score trajectory per round, benchmark-by-benchmark proof (2-3 lines), ceiling reached if any + the action required from the user, risks/rollback.
+- Cleanup: delete unversioned temporary benchmarks (throwaway tests), keep benchmark outputs out of the repo or in the ledger if the project keeps them.
+- If the project has a durable memory (Brain, learnings…), record there: scores per round, ceiling, pending secret/action — one lesson per file, not a report.
 
-## 6. Pièges de la boucle (appris en conditions réelles)
+## 6. Loop pitfalls (learned in real conditions)
 
-- **Même thread = conseil complaisant.** Nouveau thread à chaque round, sans l'historique : il ne peut pas être influencé par les justifications du round précédent, seulement par les bancs et le code.
-- **Noter le code, pas le livré.** Le conseil doit juger les sorties du banc (résultats réels), preuve par preuve. Un correctif « présent en code » sans effet au banc = partiel, pas résolu.
-- **Banc bruité = notes bruitées.** Rate-limits IP, quotas, DNS froid et premier-appel-à-froid dominent les micro-diffs : exiger du conseil la séparation bruit/structurel, et ne jamais conclure une régression de code sur un seul échantillon non instrumenté.
-- **Labels auto-décernés par le système mesuré.** Si la fonctionnalité produit son propre indicateur de qualité, le conseil doit le challenger (est-il saturable par du bruit bien formé ?). Un label honnête qui dégrade la note est un gain, pas une régression.
-- **Le juge a besoin de budget.** Si la fonctionnalité a un étage de jugement/reclassement, réserver son temps dans le budget total — sinon il ne tourne jamais et tout repose sur des proxys lexicaux.
-- **Ne pas confondre plafond code et plafond environnement.** Quand le conseil dit « sans secret X, plafond ~N », la boucle s'arrête (§3) : la suite est une action utilisateur, pas un round de plus.
-- **Le banc se rejoue, il ne se réécrit pas.** Mêmes cas, même protocole d'un round à l'autre ; enrichir le banc (scores, dates, plus de candidats affichés) seulement en l'annonçant, jamais en changeant les cas en cours de route pour faire monter la note.
+- **Same thread = complacent council.** Fresh thread each round, without history: it can only be influenced by the benchmarks and the code, not by the previous round's justifications.
+- **Scoring the code, not the delivered.** The council must judge the benchmark outputs (real results), proof by proof. A fix "present in code" with no effect on the benchmark = partial, not resolved.
+- **Noisy benchmark = noisy scores.** IP rate limits, quotas, cold DNS and cold first calls dominate micro-diffs: require the council to separate noise from structure, and never conclude a code regression from a single uninstrumented sample.
+- **Self-awarded labels by the measured system.** If the feature produces its own quality indicator, the council must challenge it (can it be saturated by well-formed noise?). An honest label that lowers the score is a gain, not a regression.
+- **The judge needs budget.** If the feature has a judging/re-ranking stage, reserve its time in the total budget — otherwise it never runs and everything rests on lexical proxies.
+- **Do not confuse code ceiling with environment ceiling.** When the council says "without secret X, ceiling ~N", the loop stops (§3): what follows is a user action, not one more round.
+- **The benchmark is replayed, never rewritten.** Same cases, same protocol from one round to the next; enrich the benchmark (scores, dates, more candidates shown) only by announcing it, never by changing cases mid-route to raise the score.

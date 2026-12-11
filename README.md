@@ -2,7 +2,7 @@
 
 # ranker-skills
 
-*Deux skills pour agents IA — améliorer avec preuve, auditer sans angle mort.*
+*Two skills for AI agents — improve with proof, audit with no blind spots.*
 
 </div>
 
@@ -10,14 +10,14 @@
 
 ## Skills
 
-| Skill | En une phrase | Déclencheur type |
+| Skill | In one sentence | Typical trigger |
 |---|---|---|
-| [**council**](council/README.md) | Améliorer une fonctionnalité par rounds notés /10 par un conseil LLM indépendant, jusqu'à la cible. | « améliore X jusqu'à 9/10 » |
-| [**deep-audit**](deep-audit/README.md) | Trouver tous les goulots d'étranglement d'un système, preuves à l'appui, puis livrer le plan de résolution. | « audite les capacités du chat, ne laisse rien au hasard » |
+| [**council**](council/README.md) | Improve a feature through rounds scored /10 by an independent LLM council, until the target. | "improve X until 9/10" |
+| [**deep-audit**](deep-audit/README.md) | Find every bottleneck in a system, with proof, then deliver the resolution plan. | "audit the chat's capabilities, leave nothing to chance" |
 
 ## Installation
 
-Copiez le dossier du skill dans le répertoire des skills de votre agent — tel quel, rien à builder.
+Copy the skill folder into your agent's skills directory — as-is, nothing to build.
 
 ```bash
 git clone https://github.com/ranker-002/ranker-skills.git /tmp/ranker-skills
@@ -25,12 +25,12 @@ git clone https://github.com/ranker-002/ranker-skills.git /tmp/ranker-skills
 # Claude Code
 cp -R /tmp/ranker-skills/council /tmp/ranker-skills/deep-audit ~/.claude/skills/
 
-# OpenCode / Codex (ou tout agent lisant .agents/skills)
+# OpenCode / Codex (or any agent reading .agents/skills)
 cp -R /tmp/ranker-skills/council /tmp/ranker-skills/deep-audit ~/.agents/skills/
 ```
 
-Puis invoquez le skill par son nom — `$council`, `$deep-audit` — ou décrivez simplement la tâche : les deux skills se déclenchent aussi sur des formulations libres.
+Then invoke the skill by name — `$council`, `$deep-audit` — or just describe the task: both skills also trigger on free-form requests.
 
-## Licence
+## License
 
-[MIT](LICENSE) — faites-en ce que vous voulez.
+[MIT](LICENSE) — do whatever you want with it.

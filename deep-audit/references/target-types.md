@@ -1,69 +1,69 @@
-# Types de cible : où trouver les capacités et quoi attendre
+# Target types: where to find capabilities and what to expect
 
-Identifie le type (une cible en cumule souvent plusieurs : une app desktop avec un chat d'agent IA est à la fois Desktop, Agent IA, API). Pour chaque type : sources de capacités (phase 1), chaîne de vie typique, goulots statistiquement fréquents, vérifications spécifiques.
+Identify the type (a target often cumulates several: a desktop app with an AI-agent chat is simultaneously Desktop, AI Agent, API). For each type: capability sources (phase 1), typical lifecycle chain, statistically frequent bottlenecks, specific verifications.
 
-Sommaire : Agent IA / assistant conversationnel · Backend / API · Application web (front) · Desktop (Tauri/Electron/natif) · Mobile · CLI / bibliothèque / SDK · Pipeline de données / ML · Infra / CI-CD · Base de données · Process non logiciel
+Contents: AI agent / conversational assistant · Backend / API · Web app (front) · Desktop (Tauri/Electron/native) · Mobile · CLI / library / SDK · Data pipeline / ML · Infra / CI-CD · Database · Non-software process
 
 ---
 
-## Agent IA / assistant conversationnel (chat, outils, MCP, multi-agent)
+## AI agent / conversational assistant (chat, tools, MCP, multi-agent)
 
-**Sources de capacités** : catalogue/registre d'outils, schémas d'outils, prompts système et leurs listes de capacités, serveurs MCP, routeur/planificateur/classificateur d'intention, skills/plugins, workflows générés, commandes slash, gabarits, mémoire, UI des cartes/panneaux. Compte les outils déclarés, exposés par défaut, exposés après découverte, réellement appelés (traces/base).
-**Chaîne** : message → détection de langue/intention → routage (chemin rapide déterministe ou LLM) → sélection du sous-ensemble d'outils → construction du prompt → appel modèle (streaming) → appel d'outil → exécution → résultat renvoyé au modèle → boucle → réponse finale → rendu → mémoire.
-**Goulots fréquents** :
-- Atteignabilité : outil complet mais absent du catalogue exposé ; outil « découvert » hors catégorie jamais chargé ; plafond du nombre d'outils présentés au modèle (quelques dizaines sur des centaines) ; deux points d'entrée (API et MCP) qui n'appliquent pas les mêmes alias.
-- Contrat : même champ nommé `id` et `xId` dans le même domaine, le modèle donne la bonne valeur sous la mauvaise clé ; remplacement global qui casse des schémas ; paramètres requis non indiqués.
-- Boucle : plafond de tours atteint et statut « terminé » ; rattrapage qui écrase le plan ; compression qui casse l'appariement appel/résultat ; boucle d'outils sans critère d'arrêt ou sans assertion d'effet.
-- Temps : prompt de dizaines de milliers de jetons qui évince le fournisseur rapide et casse le streaming ; trois délais de flux (établissement/inactivité/absolu) ; raisonnement jeté ou mis en tampon (« je ne vois rien ») ; appels LLM séquentiels qui pourraient être parallèles ; coût = nombre d'appels × taille de sortie.
-- Faux succès : outil qui renvoie un succès plausible sans agir ; l'agent annonce avoir fait ce qu'il n'a pas fait (récit inventé) ; sous-agents/multi-agent sans assertion d'effet ; coût déclaré mais non mesuré.
-- Sortie : rendu dérivé du texte du modèle au lieu des données d'exécution ; troncature d'un résultat d'outil à N caractères sans poignée pour obtenir la suite ; artefacts jamais rattachés au panneau.
-- Garde-fous : confirmations acceptées à ~100 % (garde vide) ou, à l'inverse, bloquantes ; liste blanche de capacités qui exclut des outils légitimes.
-- Mémoire : écrite par la télémétrie, lue par personne ; contexte de page décoratif (identifiant absent du prompt, lu par zéro outil).
-**Vérifications spécifiques** : rejouer des demandes types dans la matrice demande × capacité attendue ; lire des runs ratés en base (tables de traces) avant de lire le code ; mesurer tokens/appels par type de demande ; vérifier que chaque capacité du prompt existe dans le catalogue et inversement.
+**Capability sources**: tool catalog/registry, tool schemas, system prompts and their capability lists, MCP servers, router/planner/intent classifier, skills/plugins, generated workflows, slash commands, templates, memory, card/panel UI. Count tools declared, exposed by default, exposed after discovery, actually called (traces/database).
+**Chain**: message → language/intent detection → routing (deterministic fast path or LLM) → tool-subset selection → prompt construction → model call (streaming) → tool call → execution → result returned to the model → loop → final answer → rendering → memory.
+**Frequent bottlenecks**:
+- Reachability: complete tool absent from the exposed catalog; "discovered" out-of-category tool never loaded; cap on the number of tools shown to the model (a few dozen out of hundreds); two entry points (API and MCP) not applying the same aliases.
+- Contract: same field named `id` and `xId` in the same domain, the model gives the right value under the wrong key; global replacement breaking schemas; required parameters not indicated.
+- Loop: turn cap reached and "done" status; catch-up overwriting the plan; compression breaking call/result pairing; tool loop without a stopping criterion or effect assertion.
+- Time: prompt of tens of thousands of tokens evicting the fast provider and breaking streaming; three stream deadlines (setup/idle/absolute); reasoning discarded or buffered ("I see nothing"); sequential LLM calls that could be parallel; cost = call count × output size.
+- False successes: tool returning a plausible success without acting; the agent announces it did what it did not do (invented narrative); sub-agents/multi-agent without effect assertion; declared but unmeasured cost.
+- Output: rendering derived from the model's text instead of execution data; truncation of a tool result at N characters with no handle to fetch the rest; artifacts never attached to the panel.
+- Guardrails: confirmations accepted ~100% (empty guard) or, conversely, blocking; capability allowlist excluding legitimate tools.
+- Memory: written by telemetry, read by nobody; decorative page context (ID absent from the prompt, read by zero tools).
+**Specific verifications**: replay typical requests in the request × expected-capability matrix; read failed runs in the database (trace tables) before reading code; measure tokens/calls per request type; verify every prompt capability exists in the catalog and vice versa.
 
 ## Backend / API / services
 
-**Sources** : routes/contrôleurs, specs OpenAPI, jobs/cron/queues, webhooks, handlers d'événements, RPC, GraphQL. **Chaîne** : requête → auth → validation → logique → base/externe → réponse → événement/effet secondaire.
-**Goulots** : validation incohérente entre routes ; pas d'idempotence (retries = doubles effets) ; pool de connexions vs concurrence serverless ; durée max de la plateforme < durée de l'opération ; jobs planifiés jamais branchés en prod ; webhooks sans reprise ; pagination absente ; N+1 ; erreurs 500 génériques ; limites de taux ; CORS/CSP ; transactions indisponibles sur le driver HTTP ; migrations non appliquées ; région compute ≠ région base.
-**Vérif.** : appeler réellement les routes (staging/local) avec entrées valides, invalides, volumineuses ; lire les logs 5xx et latences p95 ; lister les jobs et leur dernière exécution.
+**Sources**: routes/controllers, OpenAPI specs, jobs/cron/queues, webhooks, event handlers, RPC, GraphQL. **Chain**: request → auth → validation → logic → DB/external → response → event/side effect.
+**Bottlenecks**: inconsistent validation between routes; no idempotence (retries = double effects); connection pool vs serverless concurrency; platform max duration < operation duration; scheduled jobs never wired in prod; webhooks without recovery; missing pagination; N+1; generic 500 errors; rate limits; CORS/CSP; transactions unavailable on the HTTP driver; unapplied migrations; compute region ≠ DB region.
+**Check**: actually call the routes (staging/local) with valid, invalid, huge inputs; read 5xx logs and p95 latencies; list jobs and their last run.
 
-## Application web (front)
+## Web app (front)
 
-**Sources** : routes/pages, composants interactifs, formulaires, appels réseau, state stores, service workers. **Chaîne** : action UI → état → appel API → rendu du résultat.
-**Goulots** : état lu en retard (closure) ; hydratation cassée ; bundle gonflé (gros catalogues, imports morts) ; cache de dev qui ment ; états vide/chargement/erreur absents ; enveloppes d'API non déballées (écran blanc) ; raccourcis globaux qui capturent la saisie ; composant monté/démonté qui perd l'état ; accessibilité ; CSS qui diffère dev/prod ; mobile/petits écrans.
-**Vérif.** : build de production, taille des bundles, parcours des scénarios dans un navigateur réel, captures.
+**Sources**: routes/pages, interactive components, forms, network calls, state stores, service workers. **Chain**: UI action → state → API call → result rendering.
+**Bottlenecks**: state read late (closure); broken hydration; bloated bundle (huge catalogs, dead imports); lying dev cache; missing empty/loading/error states; API envelopes not unwrapped (blank screen); global shortcuts capturing input; mounted/unmounted component losing state; accessibility; CSS differing dev/prod; mobile/small screens.
+**Check**: production build, bundle sizes, walk the scenarios in a real browser, screenshots.
 
-## Desktop (Tauri, Electron, natif)
+## Desktop (Tauri, Electron, native)
 
-**Sources** : commandes IPC, capacités/permissions des fenêtres, plugins natifs, menus, raccourcis, tray/île/widget, sidecars, auto-update, outils locaux (shell, fichiers, captures, automatisation). **Chaîne** : UI → IPC → hôte natif → OS/outil local → retour.
-**Goulots** : permission/capability manquante sur une fenêtre (échec muet, seulement en build) ; fenêtre créée hors du fil principal ; dépendances système absentes chez l'utilisateur (ydotool, AT-SPI, Wayland vs X11, navigateur) ; processus/tue qui ne tue rien ; index qui sert l'ancien contenu ; profil temporaire perdu ; client pointé sur serveur de dev ; chemins/droits ; sidecar non empaqueté ; CSP ; mises à jour/signature ; journal local des échecs absent.
-**Vérif.** : lancer le build réel (pas seulement le dev) ; lister commandes IPC déclarées vs enregistrées vs appelées ; matrice permissions × fenêtres ; tester sur chaque OS/serveur d'affichage ciblé.
+**Sources**: IPC commands, window capabilities/permissions, native plugins, menus, shortcuts, tray/island/widget, sidecars, auto-update, local tools (shell, files, screenshots, automation). **Chain**: UI → IPC → native host → OS/local tool → return.
+**Bottlenecks**: missing permission/capability on a window (silent failure, build only); window created off the main thread; system dependencies absent for the user (ydotool, AT-SPI, Wayland vs X11, browser); processes `kill` that kill nothing; index serving stale content; lost temporary profile; client pointed at a dev server; paths/rights; unpackaged sidecar; CSP; updates/signing; missing local failure journal.
+**Check**: run the real build (not just dev); list IPC commands declared vs registered vs called; permissions × windows matrix; test on each targeted OS/display server.
 
 ## Mobile
 
-**Sources** : écrans/navigation, modules natifs, permissions, deep links, notifications, stockage. **Goulots** : paquets non alignés avec la version du SDK ; pairs non déclarées (l'app ne bundle même pas) ; permissions à l'exécution refusées sans repli ; réseau instable/hors ligne ; arrière-plan tué par l'OS ; enveloppes d'API qui blanchissent l'écran ; thème/contrastes ; tailles d'écran ; stores (revue, signatures).
-**Vérif.** : bundler/compiler réellement ; vérifier l'alignement des versions ; scénarios hors ligne.
+**Sources**: screens/navigation, native modules, permissions, deep links, notifications, storage. **Bottlenecks**: packages misaligned with the SDK version; undeclared peers (the app does not even bundle); runtime permissions refused without fallback; unstable/offline network; background killed by the OS; API envelopes white-screening; theme/contrasts; screen sizes; stores (review, signing).
+**Check**: actually bundle/compile; verify version alignment; offline scenarios.
 
-## CLI, bibliothèque, SDK
+## CLI, library, SDK
 
-**Sources** : commandes/sous-commandes/flags, API publique exportée, doc. **Goulots** : flag documenté non implémenté ; codes de sortie ignorés ; message d'erreur absent ; comportement non interactif (CI) différent ; compatibilité de versions de l'exécutable ; export manquant (`index`) ; types faux ; documentation dérivée.
-**Vérif.** : exécuter chaque commande avec entrée valide/invalide ; comparer exports vs doc.
+**Sources**: commands/subcommands/flags, exported public API, doc. **Bottlenecks**: documented flag not implemented; ignored exit codes; missing error message; different non-interactive (CI) behavior; executable version compatibility; missing export (`index`); wrong types; drifted documentation.
+**Check**: execute each command with valid/invalid input; compare exports vs doc.
 
-## Pipeline de données / ML
+## Data pipeline / ML
 
-**Sources** : étapes/DAG, sources et sinks, modèles, jeux d'évaluation. **Goulots** : étape qui absorbe les erreurs et passe des données vides ; schémas dérivés entre étapes ; reprise partielle non idempotente ; fuite de données entre train/test ; débit limité par l'étape la plus lente (identifier laquelle par mesure) ; coût de recalcul ; dimension/type d'embedding incohérent ; dérive non surveillée ; planificateur non branché.
-**Vérif.** : volumétrie par étape (entrée/sortie), temps par étape, ligne en échec ; rejouer une fenêtre.
+**Sources**: steps/DAG, sources and sinks, models, evaluation sets. **Bottlenecks**: step absorbing errors and passing empty data; schema drift between steps; non-idempotent partial resume; train/test data leakage; throughput limited by the slowest step (identify which by measurement); recompute cost; inconsistent embedding dimension/type; unmonitored drift; unwired scheduler.
+**Check**: volume per step (in/out), time per step, failing row; replay a window.
 
 ## Infrastructure, CI/CD
 
-**Sources** : pipelines, scripts de déploiement, IaC, secrets, environnements. **Goulots** : facturation/quotas des runners bloquant tout ; étapes qui `continue-on-error` ; caches périmés ; secrets manquants dans un environnement ; déploiement non reproductible ; absence de retour arrière ; régions ; crons hors-processus ; permissions de jeton ; durée des jobs.
-**Vérif.** : historique des runs (taux d'échec, durée, étapes ignorées), diff d'environnements.
+**Sources**: pipelines, deployment scripts, IaC, secrets, environments. **Bottlenecks**: runner billing/quotas blocking everything; `continue-on-error` steps; stale caches; missing secrets in an environment; non-reproducible deployment; no rollback; regions; out-of-process crons; token permissions; job durations.
+**Check**: run history (failure rate, duration, skipped steps), environment diff.
 
-## Base de données
+## Database
 
-**Sources** : schéma réel (introspection), migrations, requêtes applicatives, index. **Goulots** : journal de migrations désynchronisé du schéma réel ; requêtes sans index ; verrous longs ; connexions à froid ; limites de taille ; absence de contraintes ; tables jamais utilisées/écrites (0 ligne) ; types inadaptés.
-**Vérif.** : comparer schéma attendu/réel ; requêtes lentes ; comptes par table ; plans d'exécution.
+**Sources**: real schema (introspection), migrations, application queries, indexes. **Bottlenecks**: migration journal desync from the real schema; unindexed queries; long locks; cold connections; size limits; missing constraints; never used/written tables (0 rows); ill-suited types.
+**Check**: compare expected/real schema; slow queries; per-table counts; execution plans.
 
-## Process non logiciel (opérations, équipe, flux métier)
+## Non-software process (operations, team, business flow)
 
-La méthode s'applique telle quelle : « capacités » = tâches/services que le process promet ; « chaîne » = étapes, passages de relais, validations, outils ; « bottlenecks » = étape unique et surchargée, attente d'approbation, information perdue au transfert, règle ambiguë, dépendance à une personne, étape sans retour d'information, mesure absente. Preuves = historiques, tickets, délais mesurés, entretiens. Lentilles : réinterprète L04 (capacité), L05 (délais d'attente), L08 (approbations), L10 (rework silencieux), L14 (visibilité), L17 (charge humaine).
+The method applies as-is: "capabilities" = tasks/services the process promises; "chain" = steps, handoffs, validations, tools; "bottlenecks" = single overloaded step, approval waiting, information lost in transfer, ambiguous rule, dependency on one person, step without feedback, missing measure. Evidence = histories, tickets, measured delays, interviews. Lenses: reinterpret L04 (capacity), L05 (waiting delays), L08 (approvals), L10 (silent rework), L14 (visibility), L17 (human load).

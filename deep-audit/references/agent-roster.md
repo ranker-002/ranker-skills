@@ -1,141 +1,141 @@
-# Équipe d'agents : découpage, briefs, format de sortie
+# Agent team: breakdown, briefs, output format
 
-Sommaire : Principe · Équipe par défaut · Comment découper selon la cible · Gabarit de brief · Format de sortie JSON · Brief du vérificateur · Réception et relance · Sans sous-agents
+Contents: Principle · Default team · How to break down by target · Brief template · JSON output format · Adversarial verifier brief · Intake and relaunch · Without sub-agents
 
-## Principe
+## Principle
 
-L'équipe est un outil pour deux choses : **couvrir large** (beaucoup de zones à balayer en parallèle) et **raisonner profond** (quelques chaînes causales difficiles). On n'attribue pas par taille de fichier mais par **nature du raisonnement** :
+The team serves two things: **covering wide** (many zones to sweep in parallel) and **reasoning deep** (a few hard causal chains). Assignment is not by file size but by **nature of reasoning**:
 
-- **Énumérer / comparer / compter** (listes d'outils, de constantes, d'env, de timeouts, de catch muets, de tests) → modèle rapide, tâche fermée, format strict. C'est le rôle des Haiku `high`.
-- **Relier plusieurs endroits pour expliquer un comportement** (routage → catalogue → contrat → exécution) → Sonnet. `medium` quand la chaîne tient en 2-3 fichiers, `high` quand elle traverse toute la pile ou qu'il faut réfuter.
-- **Arbitrer et vérifier** → jamais l'auteur du constat. Le Sonnet `high` sert de vérificateur adverse en phase 4.
+- **Enumerate / compare / count** (lists of tools, constants, env vars, timeouts, silent catches, tests) → fast model, closed task, strict format. This is the role of Haiku `high`.
+- **Connect several places to explain a behavior** (routing → catalog → contract → execution) → Sonnet. `medium` when the chain fits in 2-3 files, `high` when it crosses the whole stack or when refutation is needed.
+- **Arbitrate and verify** → never the author of the finding. The Sonnet `high` serves as adversarial verifier in phase 4.
 
-## Équipe par défaut (8 agents, un seul tour, en parallèle)
+## Default team (8 agents, one turn, in parallel)
 
-| # | Agent | Modèle · effort | Zone (à adapter à la cible) | Lentilles principales |
+| # | Agent | Model · effort | Zone (adapt to the target) | Main lenses |
 |---|---|---|---|---|
-| 1 | Balayeur-Inventaire | haiku · high | inventaire exhaustif des capacités déclarées / implémentées / exercées ; diff des trois ensembles | L01, L02 |
-| 2 | Balayeur-Limites | haiku · high | toutes les constantes de plafond, délai, taille, quota ; où chacune est lue ; comparaison entre couches | L04, L05 |
-| 3 | Balayeur-Erreurs | haiku · high | tous les `catch`/échecs/fallbacks/stubs/no-op ; fonctions à effet de bord sans preuve d'effet | L10 |
-| 4 | Balayeur-Config | haiku · high | lectures d'env, flags, endpoints en dur, différences dev/prod, build/paquet, dépendances et versions, capacités/permissions de plateforme | L09, L13, L08 |
-| 5 | Balayeur-Qualité | haiku · high | tests existants vs exécutés, commandes documentées vs réelles, couverture par fichier, observabilité (traces, métriques, logs) | L15, L14 |
-| 6 | Analyste-Contrats | sonnet · medium | schémas, validation, nommage des champs, alias, routage/sélection, formes de sortie et rendu | L02, L03, L11 |
-| 7 | Analyste-État | sonnet · medium | état, contexte, cache, persistance, données, concurrence/ressources, coût/échelle | L06, L07, L12, L16 |
-| 8 | Traceur-Senior | sonnet · high | traces de bout en bout des scénarios critiques de la phase 1 ; interactions entre limites ; flux humain ; puis vérification adverse en phase 4 | L17 + toutes (transverse) |
+| 1 | Sweeper-Inventory | haiku · high | exhaustive inventory of declared / implemented / exercised capabilities; diff of the three sets | L01, L02 |
+| 2 | Sweeper-Limits | haiku · high | every cap, deadline, size, quota constant; where each is read; cross-layer comparison | L04, L05 |
+| 3 | Sweeper-Errors | haiku · high | every `catch`/failure/fallback/stub/no-op; side-effecting functions without proof of effect | L10 |
+| 4 | Sweeper-Config | haiku · high | env reads, flags, hardcoded endpoints, dev/prod differences, build/package, dependencies and versions, platform capabilities/permissions | L09, L13, L08 |
+| 5 | Sweeper-Quality | haiku · high | existing vs executed tests, documented vs real commands, per-file coverage, observability (traces, metrics, logs) | L15, L14 |
+| 6 | Analyst-Contracts | sonnet · medium | schemas, validation, field naming, aliases, routing/selection, output shapes and rendering | L02, L03, L11 |
+| 7 | Analyst-State | sonnet · medium | state, context, cache, persistence, data, concurrency/resources, cost/scale | L06, L07, L12, L16 |
+| 8 | Senior-Tracer | sonnet · high | end-to-end traces of the phase 1 critical scenarios; interactions between limits; human flow; then adversarial verification in phase 4 | L17 + all (cross-cutting) |
 
-Ajuste les zones au type de cible (`target-types.md`). Exemples d'adaptation : pour un pipeline de données, « Balayeur-Inventaire » liste les étapes et sources ; pour un app mobile, « Balayeur-Config » ajoute permissions OS et alignement SDK ; pour un process non logiciel, les balayeurs deviennent « collecte de faits » (historiques, délais) et les analystes interprètent.
+Adjust the zones to the target type (`target-types.md`). Adaptation examples: for a data pipeline, "Sweeper-Inventory" lists steps and sources; for a mobile app, "Sweeper-Config" adds OS permissions and SDK alignment; for a non-software process, sweepers become "fact gathering" (histories, delays) and analysts interpret.
 
-**Chevauchement voulu** : chaque lentille doit être couverte par au moins un agent, et les lentilles à fort risque (L01, L04, L05, L10) par deux angles différents (un balayage mécanique + une trace). Deux agents qui trouvent la même chose = confiance accrue ; un seul qui trouve = à vérifier.
+**Deliberate overlap**: every lens must be covered by at least one agent, and high-risk lenses (L01, L04, L05, L10) by two different angles (a mechanical sweep + a trace). Two agents finding the same thing = increased confidence; a single one finding it = to verify.
 
-Si l'utilisateur impose une autre composition, utilise-la. Si la cible est minuscule, réduis les agents mais garde toutes les lentilles.
+If the user imposes another composition, use it. If the target is tiny, reduce the agents but keep all lenses.
 
-## Comment découper selon la cible
+## How to break down by target
 
-1. Après la phase 1, écris la liste des **zones** (dossiers/modules/couches) et la liste des **lentilles**.
-2. Vérifie qu'aucune zone critique n'est orpheline et qu'aucune lentille n'est sans agent.
-3. Donne à chaque Balayeur une **zone transverse mécanique** (une lentille ou deux, sur toute la cible) plutôt qu'un dossier : un balayeur par lentille sur toute la base trouve plus de défauts qu'un balayeur par dossier, parce que la comparaison entre couches est là où naissent les goulots.
-4. Réserve les chemins critiques (les scénarios de la phase 1) au Traceur-Senior et à l'Analyste concerné.
+1. After phase 1, write the list of **zones** (folders/modules/layers) and the list of **lenses**.
+2. Verify no critical zone is orphaned and no lens is agent-less.
+3. Give each Sweeper a **mechanical cross-cutting zone** (one or two lenses, over the whole target) rather than a folder: one sweeper per lens over the whole codebase finds more defects than one sweeper per folder, because cross-layer comparison is where bottlenecks are born.
+4. Reserve critical paths (the phase 1 scenarios) to the Senior-Tracer and the concerned Analyst.
 
-## Gabarit de brief (à remplir et passer tel quel)
+## Brief template (fill in and pass as-is)
 
 ```
-Tu es <ROLE> dans un audit en lecture seule. Tu ne modifies RIEN dans la cible
-(aucune écriture, aucun commit, aucune migration, aucun envoi, aucun appel payant).
-Tu peux lire, chercher, exécuter des commandes de lecture/tests locaux sans effet de bord.
+You are <ROLE> in a read-only audit. You modify NOTHING in the target
+(no writing, no commit, no migration, no sending, no paid call).
+You may read, search, run read-only/local test commands with no side effects.
 
-CONTRAT D'AUDIT
-<objet / question / périmètre / axe, 5-10 lignes>
+AUDIT CONTRACT
+<object / question / scope / axis, 5-10 lines>
 
-INVENTAIRE (capacités à couvrir)
-<liste C01… avec nom et point d'entrée, ou la famille>
+INVENTORY (capabilities to cover)
+<C01… list with name and entry point, or the family>
 
-TA ZONE
-<dossiers / couches / mécanismes précis>
+YOUR ZONE
+<precise folders / layers / mechanisms>
 
-TES LENTILLES
-<ids + texte des questions et sondes copiés de bottleneck-taxonomy.md pour ces lentilles>
+YOUR LENSES
+<ids + text of the questions and probes copied from bottleneck-taxonomy.md for these lenses>
 
-TA MISSION
-<tâches fermées et numérotées. Ex: « 1. Liste toutes les constantes de timeout. Pour chacune:
-valeur, fichier:ligne, où elle est lue (ou "jamais lue"). 2. Compare avec la durée maximale
-imposée par la plateforme. 3. Signale tout ordre incohérent entre couches. »>
+YOUR MISSION
+<closed, numbered tasks. E.g.: "1. List every timeout constant. For each:
+value, file:line, where it is read (or 'never read'). 2. Compare with the maximum duration
+imposed by the platform. 3. Flag any incoherent ordering between layers.">
 
-RÈGLES DE PREUVE
-- Chaque constat cite fichier:ligne (ou sortie de commande, requête, trace) pour CHAQUE maillon.
-- Un constat sans preuve est une hypothèse: mets-le dans "not_checked" ou niveau E1.
-- Cherche activement la garde/le repli qui annulerait ton constat avant de le déclarer.
-- Ne conclus "ok" qu'en citant ce que tu as regardé (au moins 1 phrase).
-- Dis ce que tu n'as PAS pu vérifier, sans embellir.
-- Niveaux: E4 reproduit/mesuré · E3 tracé de bout en bout · E2 un seul site · E1 inférence.
-- Modes: Bloque, Étrangle, Dévie, Falsifie, Ralentit, Fragilise, Aveugle.
-- Gravité proposée P0..P3 (P0: bloque/falsifie une capacité centrale; P1: dégrade nettement; P2: conditions particulières; P3: latent). Défaut silencieux = un niveau au-dessus.
-- Pour chaque constat: cause racine, correctif concret (où, quelle valeur/changement), critère de validation (test/mesure), effort S/M/L.
+PROOF RULES
+- Every finding cites file:line (or command output, query, trace) for EACH link.
+- A finding without proof is a hypothesis: put it in "not_checked" or level E1.
+- Actively look for the guard/fallback that would cancel your finding before declaring it.
+- Conclude "ok" only by citing what you looked at (at least 1 sentence).
+- Say what you did NOT manage to verify, unembellished.
+- Levels: E4 reproduced/measured · E3 traced end to end · E2 single site · E1 inference.
+- Modes: Blocks, Throttles, Diverts, Falsifies, Slows, Fragilizes, Blinds.
+- Proposed severity P0..P3 (P0: blocks/falsifies a central capability; P1: significantly degrades; P2: particular conditions; P3: latent). Silent defect = one level up.
+- For each finding: root cause, concrete fix (where, what value/change), validation criterion (test/measurement), effort S/M/L.
 
-SORTIE
-Écris ton résultat dans <chemin>/<agent>.json au format ci-dessous, en UTF-8 avec les accents
-d'origine (jamais d'ASCII translittéré : les annexes du rapport sont générées depuis ce JSON),
-et rends en réponse finale uniquement un résumé de 5 lignes + le chemin du fichier.
-Aucune prose hors du JSON.
+OUTPUT
+Write your result to <path>/<agent>.json in the format below, in UTF-8 with original accents
+(never transliterated ASCII: the report annexes are generated from this JSON),
+and return as final answer only a 5-line summary + the file path.
+No prose outside the JSON.
 ```
 
-## Format de sortie JSON (consommé par `ledger.py merge`)
+## JSON output format (consumed by `ledger.py merge`)
 
 ```json
 {
-  "agent": "balayeur-limites",
+  "agent": "sweeper-limits",
   "cells": [
-    {"cap": "C03", "lens": "L04", "status": "finding", "finding": "f1", "note": "plafond 15 vs 523 outils"},
-    {"cap": "C04", "lens": "L04", "status": "ok", "note": "aucune constante de plafond sur ce chemin (lu a.ts:10-80)"},
-    {"cap": "*", "lens": "L05", "status": "ok", "note": "balayage de tous les timeouts (grep timeout|deadline, 14 occurrences) : tous cohérents avec la plateforme"}
+    {"cap": "C03", "lens": "L04", "status": "finding", "finding": "f1", "note": "cap 15 vs 523 tools"},
+    {"cap": "C04", "lens": "L04", "status": "ok", "note": "no cap constant on this path (read a.ts:10-80)"},
+    {"cap": "*", "lens": "L05", "status": "ok", "note": "sweep of all timeouts (grep timeout|deadline, 14 occurrences): all consistent with the platform"}
   ],
   "findings": [
     {
       "ref": "f1",
-      "title": "Seuls 15 outils sont exposés au modèle sur 523 déclarés",
-      "mode": "Étrangle",
+      "title": "Only 15 tools are exposed to the model out of 523 declared",
+      "mode": "Throttles",
       "severity": "P1",
       "evidence_level": "E3",
       "caps": ["C03"],
       "lenses": ["L04", "L01"],
-      "evidence": ["src/catalog.ts:120 MAX_TOOLS = 15", "src/catalog.ts:131 slice(0, MAX_TOOLS)", "src/tools/index.ts: 523 entrées"],
+      "evidence": ["src/catalog.ts:120 MAX_TOOLS = 15", "src/catalog.ts:131 slice(0, MAX_TOOLS)", "src/tools/index.ts: 523 entries"],
       "root_cause": "…",
-      "impact": "…ce que l'utilisateur voit…",
-      "fix": "…où et quelle valeur / quel changement…",
-      "validation": "…test ou mesure qui prouve la correction…",
+      "impact": "…what the user sees…",
+      "fix": "…where and what value / what change…",
+      "validation": "…test or measurement proving the correction…",
       "effort": "S",
       "depends_on": []
     }
   ],
-  "new_caps": ["Capacité découverte hors inventaire"],
-  "not_checked": [{"what": "comportement en production", "why": "pas d'accès aux logs"}]
+  "new_caps": ["Capability discovered outside the inventory"],
+  "not_checked": [{"what": "production behavior", "why": "no access to logs"}]
 }
 ```
 
-Règles : un `status` parmi `finding | ok | na | not-checked`. `na` et `not-checked` exigent une note de raison. Une cellule `finding` pointe vers la `ref` du constat. Un constat qui liste `caps` × `lenses` rattache automatiquement ses cellules. Les cellules jokers (`"*"`) exigent une note décrivant le balayage (≥ 20 caractères) : elles servent aux balayages mécaniques globaux, pas à éviter le travail.
+Rules: a `status` among `finding | ok | na | not-checked`. `na` and `not-checked` require a reason note. A `finding` cell points to the finding's `ref`. A finding listing `caps` × `lenses` automatically attaches its cells. Wildcard cells (`"*"`) require a note describing the sweep (≥ 20 characters): they serve global mechanical sweeps, not avoiding work.
 
-## Brief du vérificateur adverse (phase 4)
+## Adversarial verifier brief (phase 4)
 
 ```
-Tu es VÉRIFICATEUR adverse. Voici un constat produit par un autre agent. Ton but est de le RÉFUTER.
-Constat: <JSON du constat>
-1. Relis chaque fichier:ligne cité: le code dit-il vraiment cela, dans la version/branche courante ?
-2. Cherche la garde, le repli, la configuration ou le chemin alternatif qui annule le problème.
-3. Vérifie que le chemin est vivant (appelé en production, non réservé aux tests, flag actif).
-4. Si possible, reproduis (commande, test, requête) et colle la sortie.
-5. Vérifie que le correctif proposé est suffisant et ne casse rien d'évident.
-Verdict: CONFIRMED / REFUTED / PLAUSIBLE (dis quelle exécution manque), avec preuves et, si CONFIRMED,
-un niveau de preuve ajusté. Écris aussi si la gravité te semble juste.
+You are an adversarial VERIFIER. Here is a finding produced by another agent. Your goal is to REFUTE it.
+Finding: <finding JSON>
+1. Reread each cited file:line: does the code really say that, in the current version/branch?
+2. Look for the guard, fallback, configuration or alternative path that cancels the problem.
+3. Verify the path is alive (called in production, not test-only, flag active).
+4. If possible, reproduce (command, test, query) and paste the output.
+5. Verify the proposed fix is sufficient and breaks nothing obvious.
+Verdict: CONFIRMED / REFUTED / PLAUSIBLE (say which execution is missing), with proof and, if CONFIRMED,
+an adjusted proof level. Also state whether the severity seems right to you.
 ```
 
-Envoie les constats P0/P1 et tous les E1/E2 par lots de 3 à 6 au même vérificateur (le Traceur-Senior) pour limiter le coût ; les P0 un par un.
+Send P0/P1 findings and all E1/E2 in batches of 3 to 6 to the same verifier (the Senior-Tracer) to limit cost; P0s one by one.
 
-## Réception et relance
+## Intake and relaunch
 
-- Lis chaque sortie : JSON valide ? chaque `cells` a-t-il des notes concrètes ? des preuves citées ? Un agent qui répond « tout est ok » sans citer ce qu'il a regardé a échoué : relance sur zone plus étroite avec tâche plus fermée.
-- Fusion : `ledger.py merge`. Puis `ledger.py status` pour voir ce qui reste vide, et relance ciblée sur les cellules vides (phase 5).
-- Contradictions entre agents (l'un `ok`, l'autre `finding` sur la même cellule) : `finding` l'emporte à la fusion, et le constat passe par la vérification adverse.
-- Un agent peut halluciner un `fichier:ligne`. Le vérificateur relit les lignes citées ; ne reprends jamais une citation sans qu'elle ait été relue au moins une fois par un autre agent ou par toi pour les P0/P1.
+- Read each output: valid JSON? does every `cells` entry have concrete notes? cited proof? An agent answering "all ok" without citing what it looked at has failed: relaunch on a narrower zone with a more closed task.
+- Merge: `ledger.py merge`. Then `ledger.py status` to see what remains empty, and targeted relaunch on empty cells (phase 5).
+- Contradictions between agents (one `ok`, another `finding` on the same cell): `finding` wins at merge, and the finding goes through adversarial verification.
+- An agent can hallucinate a `file:line`. The verifier rereads the cited lines; never reuse a citation without it having been reread at least once by another agent or by you for P0/P1.
 
-## Sans sous-agents
+## Without sub-agents
 
-Exécute les 8 rôles en séquence toi-même, un fichier JSON par rôle, avec la même discipline : tâches fermées pour les rôles « balayeur », raisonnement causal pour les « analystes », puis la phase 4 en changeant volontairement de posture (« je veux réfuter ce constat »). La charge est plus grande ; la matrice et le `check` sont ce qui garde l'exhaustivité.
+Run the 8 roles yourself in sequence, one JSON file per role, with the same discipline: closed tasks for "sweeper" roles, causal reasoning for "analysts", then phase 4 deliberately changing posture ("I want to refute this finding"). The load is bigger; the matrix and the `check` are what keep exhaustiveness.

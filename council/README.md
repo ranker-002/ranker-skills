@@ -2,36 +2,36 @@
 
 # council
 
-*Améliorer par rounds notés — jusqu'à la note cible.*
+*Improve through scored rounds — until the target score.*
 
 </div>
 
 ---
 
-Une boucle fermée, pilotée par la preuve :
+A closed loop, driven by evidence:
 
 ```
-mesurer → améliorer → commiter → le conseil note → répéter
+measure → improve → commit → the council scores → repeat
 ```
 
-À chaque round, un **conseil LLM indépendant**, en thread neuf, note le résultat réel d'un banc — jamais les intentions du code. On avance jusqu'à la cible (10/10 par défaut), ou jusqu'au plafond prouvé.
+Each round, an **independent LLM council**, in a fresh thread, scores the real result of a benchmark — never the intentions of the code. You advance until the target (10/10 by default), or until a proven ceiling.
 
-## Comment ça marche
+## How it works
 
-1. **Round 0** — une grille de notation figée (3 à 6 critères), un banc réel sur les vrais points d'entrée, une baseline mesurée. Pas de banc mesurable, pas de départ.
-2. **Boucle** — le plus petit changement complet qui règle l'écart n° 1 du verdict précédent, tests verts, re-mesure, un commit par round.
-3. **Arrêt** — cible atteinte, ou plateau sur un mur externe (secret, quota, réseau) : la boucle s'arrête et nomme exactement l'action qui débloque.
+1. **Round 0** — a frozen scoring grid (3 to 6 criteria), a real benchmark through the actual entry points, a measured baseline. No measurable benchmark, no start.
+2. **The loop** — the smallest complete change that fixes the #1 gap from the previous verdict, tests green, re-measure, one commit per round.
+3. **Stopping** — target reached, or a plateau on an external wall (missing secret, quota, network): the loop stops and names the exact action that unblocks it.
 
-## Déclencher
+## Triggering
 
-> « lance un council sur la recherche web, cible 9/10 »
+> "run a council on web search, target 9/10"
 >
-> « améliore le checkout jusqu'à 8/10 »
+> "improve the checkout until 8/10"
 
-Le skill pose alors ses trois questions avant tout code : la cible, le modèle du conseil (le même pour tous les rounds), et la fonctionnalité en une phrase.
+The skill then asks its three questions before any code: the target, the council model (the same for every round), and the feature in one sentence.
 
-## Contenu
+## Contents
 
-- [`SKILL.md`](SKILL.md) — le protocole complet : banc, boucle, brief du conseil, règles d'arrêt, pièges appris en conditions réelles.
+- [`SKILL.md`](SKILL.md) — the full protocol: benchmark, loop, council brief, stopping rules, pitfalls learned in real conditions.
 
 [← ranker-skills](../README.md) · [MIT](../LICENSE)
