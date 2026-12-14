@@ -23,9 +23,11 @@ Copy the skill folder into your agent's skills directory — as-is, nothing to b
 git clone https://github.com/ranker-002/ranker-skills.git /tmp/ranker-skills
 
 # Claude Code
+mkdir -p ~/.claude/skills
 cp -R /tmp/ranker-skills/council /tmp/ranker-skills/deep-audit ~/.claude/skills/
 
 # OpenCode / Codex (or any agent reading .agents/skills)
+mkdir -p ~/.agents/skills
 cp -R /tmp/ranker-skills/council /tmp/ranker-skills/deep-audit ~/.agents/skills/
 ```
 
